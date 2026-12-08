@@ -131,6 +131,7 @@ final class ShellWatcher: NSObject, LocalProcessTerminalViewDelegate {
 /// Shows a terminal view and gives it the keyboard.
 struct TerminalHost: NSViewRepresentable {
     let view: DeskTerminalView
+    var visible = true
 
     func makeNSView(context: Context) -> NSView {
         let container = TerminalContainer()
@@ -140,13 +141,19 @@ struct TerminalHost: NSViewRepresentable {
 
     func updateNSView(_ container: NSView, context: Context) {
         if view.superview !== container { install(in: container) }
+        // Hidden, not removed: it keeps its size, and showing it again needs no repaint.
+        if container.isHidden == visible {
+            container.isHidden = !visible
+            if visible { DispatchQueue.main.async { view.window?.makeFirstResponder(view) } }
+        }
     }
 
     private func install(in container: NSView) {
         container.subviews.forEach { $0.removeFromSuperview() }
         container.addSubview(view)
         container.needsLayout = true
-        DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        container.isHidden = !visible
+        if visible { DispatchQueue.main.async { view.window?.makeFirstResponder(view) } }
         // Once a fresh attach has its real size, have Claude repaint: it can otherwise keep a screen
         // drawn for the starting size, with the input box missing.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { view.redrawOnce() }

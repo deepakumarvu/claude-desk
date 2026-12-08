@@ -94,6 +94,7 @@ enum Snapshot {
             }
         }
         let terminals = allSubviews(of: view).compactMap { $0 as? TerminalView }
+        FileHandle.standardError.write("terminals: \(terminals.count), shown: \(terminals.filter { !$0.isHiddenOrHasHiddenAncestor }.map { Int($0.frame.width) })\n".data(using: .utf8)!)
         terminals.forEach { try? $0.setUseMetal(false); $0.needsDisplay = true }
         view.displayIfNeeded()
         defer { terminals.forEach { try? $0.setUseMetal(true) } }

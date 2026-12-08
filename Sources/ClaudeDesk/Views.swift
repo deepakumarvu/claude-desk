@@ -24,13 +24,18 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     TabStrip()
-                    if let path = model.previewPath {
-                        // A file opens full width over the session; × or picking a tab goes back.
-                        PreviewColumn(path: path)
-                    } else if let tab = model.selectedTab {
-                        SessionPane(tab: tab)
-                    } else {
-                        EmptyState()
+                    ZStack {
+                        // Every tab's terminal stays in the window; switching only hides and shows them,
+                        // so nothing is resized or re-added and Claude keeps its screen as drawn.
+                        ForEach(model.tabs) { tab in
+                            SessionPane(tab: tab, visible: tab.id == model.selectedTabId && model.previewPath == nil)
+                        }
+                        if let path = model.previewPath {
+                            // A file opens full width over the session; × or picking a tab goes back.
+                            PreviewColumn(path: path)
+                        } else if model.tabs.isEmpty {
+                            EmptyState()
+                        }
                     }
                 }
                 .frame(minWidth: 400, maxWidth: .infinity)
@@ -59,6 +64,7 @@ struct ContentView: View {
 struct SessionPane: View {
     @EnvironmentObject var model: DeskModel
     @ObservedObject var tab: SessionTab
+    let visible: Bool
 
     var body: some View {
         if tab.ended {
@@ -70,10 +76,13 @@ struct SessionPane: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: Theme.background))
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
         } else {
-            TerminalHost(view: tab.terminal)
+            TerminalHost(view: tab.terminal, visible: visible)
                 .padding(.leading, 8)
                 .background(Color(nsColor: Theme.background))
+                .allowsHitTesting(visible)
         }
     }
 }
