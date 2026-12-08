@@ -87,6 +87,8 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
     static func style(_ view: DeskTerminalView) {
         view.font = NSFont(name: "MesloLGS NF", size: 14) ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
         Theme.apply(to: view)
+        // Links underline on hover and open on a plain click (the default wants ⌘ held).
+        view.linkHighlightMode = .hover
     }
 
     static var environment: [String] {

@@ -417,24 +417,50 @@ final class DeskModel: ObservableObject {
 
     /// Removes a session for good: stops it, drops it from Claude's session list, deletes its saved
     /// conversation, and forgets Claude Desk's notes on it. Asks first.
+    /// Forks of a session at any depth (forks of forks too).
+    private func allForks(of id: String) -> [SessionInfo] {
+        let children = forks(of: id)
+        return children + children.flatMap { allForks(of: $0.id) }
+    }
+
+    /// Asks first. With forks, offers to delete them too or keep them.
     func delete(_ session: SessionInfo) {
+        let forks = allForks(of: session.id)
         let alert = NSAlert()
         alert.messageText = "Delete “\(title(session))”?"
-        alert.informativeText = "Its conversation is deleted and can't be resumed. Forks of it are kept."
-        alert.addButton(withTitle: "Delete")
+        if forks.isEmpty {
+            alert.informativeText = "Its conversation is deleted and can't be resumed."
+            alert.addButton(withTitle: "Delete")
+        } else {
+            let count = forks.count == 1 ? "its fork" : "its \(forks.count) forks"
+            alert.informativeText = "Its conversation is deleted and can't be resumed. You can delete \(count) too, or keep them."
+            alert.addButton(withTitle: "Delete with \(forks.count == 1 ? "fork" : "\(forks.count) forks")")
+            alert.addButton(withTitle: "Delete only this")
+        }
         alert.addButton(withTitle: "Cancel")
         alert.buttons.first?.hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        tabs.filter { $0.sessionId == session.id }.forEach(close)
-        let short = running[session.id]?.id ?? String(session.id.prefix(8))
-        let file = session.file
-        state.sessions[session.id] = nil
+        let choice = alert.runModal()
+        if choice == .alertFirstButtonReturn {
+            remove([session] + forks)
+        } else if !forks.isEmpty, choice == .alertSecondButtonReturn {
+            remove([session])
+        }
+    }
+
+    /// Stops, removes from Claude's list, and deletes the conversations. Can't be undone.
+    private func remove(_ doomed: [SessionInfo]) {
+        let ids = Set(doomed.map(\.id))
+        tabs.filter { ids.contains($0.sessionId) }.forEach(close)
+        let jobs = doomed.map { (short: running[$0.id]?.id ?? String($0.id.prefix(8)), file: $0.file) }
+        for id in ids { state.sessions[id] = nil }
         state.save()
-        sessions.removeAll { $0.id == session.id }
+        sessions.removeAll { ids.contains($0.id) }
         Task.detached {
-            Claude.shell("claude stop \(short) >/dev/null 2>&1; claude rm \(short) >/dev/null 2>&1")
-            try? FileManager.default.removeItem(at: file)
-            try? FileManager.default.removeItem(at: file.deletingPathExtension())   // its tool-results folder
+            for job in jobs {
+                Claude.shell("claude stop \(job.short) >/dev/null 2>&1; claude rm \(job.short) >/dev/null 2>&1")
+                try? FileManager.default.removeItem(at: job.file)
+                try? FileManager.default.removeItem(at: job.file.deletingPathExtension())   // its tool-results folder
+            }
             await MainActor.run { self.refresh() }
         }
     }

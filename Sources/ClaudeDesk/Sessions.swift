@@ -18,6 +18,9 @@ struct SessionDetails {
     var contextTokens: Int?
     var editedFiles: [String] = []
     var artifacts: [Artifact] = []
+    var cost: Double = 0             // API-price estimate, subagents included
+    var unpricedModels = false       // some tokens came from a model without a known price
+    var workingSeconds: Double = 0   // time with messages coming, gaps over 5 min left out
 }
 
 /// A page the session published to claude.ai (claude-artifacts tool).
@@ -125,13 +128,29 @@ enum Claude {
         var publishCalls = Set<String>()         // tool_use ids of artifact publishes
         var artifacts: [String: Artifact] = [:]  // by slug; the latest title wins
         var order: [String] = []
+        var costById: [String: Double] = [:]  // one message spans several records with the same usage
+        var unpriced = Set<String>()
+        var lastTime: Date?
+        var working: Double = 0
 
         func read(_ lines: [Data]) {
             // One line at a time, each in its own pool: parsed JSON is freed as we go instead of
             // piling up for a whole transcript.
             for line in lines { autoreleasepool {
-                guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                      let message = record["message"] as? [String: Any] else { return }
+                guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
+                if let stamp = record["timestamp"] as? String, let time = Claude.isoTime(stamp) {
+                    if let last = lastTime, case let gap = time.timeIntervalSince(last), gap > 0, gap <= 300 {
+                        working += gap
+                    }
+                    if lastTime.map({ time > $0 }) ?? true { lastTime = time }
+                }
+                guard let message = record["message"] as? [String: Any] else { return }
+                if record["type"] as? String == "assistant", let model = message["model"] as? String,
+                   model != "<synthetic>", let usage = message["usage"] as? [String: Any] {
+                    let id = message["id"] as? String ?? UUID().uuidString
+                    if let cost = Pricing.cost(model: model, usage: usage) { costById[id] = cost }
+                    else { unpriced.insert(id) }
+                }
                 if record["type"] as? String == "assistant", message["model"] as? String != "<synthetic>",
                    let usage = message["usage"] as? [String: Any] {
                     details.model = message["model"] as? String
@@ -158,6 +177,9 @@ enum Claude {
                 }
             } }
             details.artifacts = order.compactMap { artifacts[$0] }
+            details.cost = costById.values.reduce(0, +)
+            details.unpricedModels = !unpriced.isEmpty
+            details.workingSeconds = working
         }
     }
 
@@ -166,6 +188,20 @@ enum Claude {
     /// Model, context, changed files and published pages, from the whole transcript (read once, then
     /// only what was added).
     static func details(of file: URL) -> SessionDetails {
+        var details = read(file)
+        // Subagents (the Agent tool) write their own transcripts next to the session's: add their cost.
+        // Their time overlaps the session's, so it isn't added.
+        let folder = file.deletingPathExtension().appendingPathComponent("subagents")
+        for sub in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where sub.pathExtension == "jsonl" {
+            let part = read(sub)
+            details.cost += part.cost
+            details.unpricedModels = details.unpricedModels || part.unpricedModels
+        }
+        return details
+    }
+
+    private static func read(_ file: URL) -> SessionDetails {
         cacheLock.lock()
         defer { cacheLock.unlock() }
         var reader = detailsReaders[file.path] ?? DetailsReader()
@@ -300,6 +336,15 @@ enum Claude {
         }
         return custom ?? ai
     }
+
+    nonisolated(unsafe) private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    /// A transcript timestamp ("2026-12-08T07:31:56.123Z").
+    static func isoTime(_ stamp: String) -> Date? { isoFormatter.date(from: stamp) }
 
     /// Time of the last record that has one (messages). Closing or stopping a session appends
     /// bookkeeping records without a time, which move the file date but aren't activity.

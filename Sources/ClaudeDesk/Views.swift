@@ -380,6 +380,7 @@ struct SessionRow: View {
     let session: SessionInfo
     let depth: Int
     var forkCount = 0
+    @State private var hover = false
 
     var body: some View {
         let meta = model.state.meta(session.id)
@@ -431,13 +432,28 @@ struct SessionRow: View {
                         .frame(width: 6, height: 6)
                         .help("Running in the background")
                 }
+                // The same actions as right-click, behind a ⋯ that shows on hover.
+                Menu { menuItems } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
+                        .frame(width: 18, height: 16).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(UI.dim)
+                .opacity(hover ? 1 : 0)
+                .help("Options")
             }
             .padding(.leading, CGFloat(depth) * 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(RowButton(selected: isSelected))
         .help(session.cwd)
-        .contextMenu {
+        .onHover { hover = $0 }
+        .contextMenu { menuItems }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        let meta = model.state.meta(session.id)
+        let running = model.running[session.id]
             Button("Open") { model.open(session) }
             Button("Fork") { model.fork(session) }
             Button(meta.pinned ? "Unpin" : "Pin") { model.togglePin(session) }
@@ -463,7 +479,6 @@ struct SessionRow: View {
             if running?.kind != "interactive" {
                 Button("Delete session…", role: .destructive) { model.delete(session) }
             }
-        }
     }
 }
 
@@ -674,6 +689,16 @@ struct RightPanel: View {
                 if let tokens = model.details?.contextTokens, let id = model.details?.model {
                     PanelSection("Context") { ContextMeter(used: tokens, window: ModelName.window(id)) }
                 }
+                if let details = model.details, details.model != nil {
+                    PanelSection("Usage") {
+                        PanelLine(icon: "dollarsign.circle",
+                                  text: "≈ " + Usage.dollars(details.cost) + " at API prices"
+                                      + (details.unpricedModels ? " (some models unpriced)" : ""))
+                            .help("What these tokens would cost at Anthropic's public API prices. Nothing is billed per token on a subscription.")
+                        PanelLine(icon: "clock", text: Usage.duration(details.workingSeconds) + " working")
+                            .help("Time while messages kept coming; gaps over 5 minutes are left out.")
+                    }
+                }
                 PanelSection("Outputs") {
                     let files = model.details?.editedFiles ?? []
                     if files.isEmpty { Text("No files changed").foregroundStyle(UI.dim) }
@@ -780,6 +805,17 @@ struct ContextMeter: View {
             .font(.system(size: 12))
         }
         .help("Tokens in the conversation the model reads each turn")
+    }
+}
+
+enum Usage {
+    static func dollars(_ value: Double) -> String {
+        value < 0.01 ? "<$0.01" : String(format: value < 100 ? "$%.2f" : "$%.0f", value)
+    }
+    static func duration(_ seconds: Double) -> String {
+        let minutes = Int(seconds / 60)
+        if minutes < 1 { return "<1 min" }
+        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
     }
 }
 

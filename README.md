@@ -43,10 +43,13 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent.
-- **Fork, rename, pin, move to project, stop, delete** from the right-click menu.
+- **Fork, rename, pin, move to project, stop, delete** from the right-click menu, or the **⋯** that shows when you
+  hover a session. Deleting a session with forks asks whether to delete the forks too.
 - **Right panel:**
   - folder and git branch
   - model and how full its context is
+  - what its tokens would cost at API prices (subagents included; nothing is billed per token on a subscription),
+    and its working time (gaps over 5 minutes left out)
   - files the session changed (click to preview: Markdown formatted, HTML, images, PDFs)
   - pages it published to claude.ai
 - **Side terminal:** a plain shell in the session's folder, above the details panel.
