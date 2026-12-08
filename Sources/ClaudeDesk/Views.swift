@@ -599,8 +599,10 @@ struct ShellToggle: View {
 struct JobMark: View {
     var yourTurn = false
     var body: some View {
-        Image(systemName: "clock").font(.system(size: 9, weight: yourTurn ? .semibold : .regular))
+        // Same size as the working spinner, so the tab's mark doesn't jump in size between states.
+        Image(systemName: "clock").font(.system(size: 11, weight: yourTurn ? .semibold : .medium))
             .foregroundStyle(yourTurn ? UI.accent : UI.dim)
+            .frame(width: 12, height: 12)
             .help(yourTurn ? "Finished — waiting for you; a background job is still running" : "A background job is running")
     }
 }
