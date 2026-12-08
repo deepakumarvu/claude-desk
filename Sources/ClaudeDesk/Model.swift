@@ -55,6 +55,15 @@ final class DeskModel: ObservableObject {
             if let terminal = view { event.window?.makeFirstResponder(terminal) }
             return event
         }
+        // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab, wrapping around. Caught before the
+        // terminal sees the key, so it works while typing in a session.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard event.keyCode == 48, mods.contains(.control), !mods.contains(.command),
+                  !mods.contains(.option) else { return event }
+            MainActor.assumeIsolated { self.switchTab(by: mods.contains(.shift) ? -1 : 1) }
+            return nil
+        }
         // Coming back to the window: hand the keyboard back to the open tab's terminal.
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
             Task { @MainActor in
@@ -203,6 +212,12 @@ final class DeskModel: ObservableObject {
     }
 
     // MARK: - tabs
+
+    func switchTab(by step: Int) {
+        guard !tabs.isEmpty else { return }
+        let current = tabs.firstIndex { $0.id == selectedTabId } ?? 0
+        select(tabs[(current + step + tabs.count) % tabs.count])
+    }
 
     func select(_ tab: SessionTab) {
         previewPath = nil
