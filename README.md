@@ -60,6 +60,7 @@ For development, `swift build` then run `.build/debug/ClaudeDesk`. Notifications
 
 - **Closing a tab:** ask each time, keep the session running, or stop it.
 - **Notify when a background session finishes:** on or off.
+- **Notification sound:** macOS default, none, or one of the Mac alert sounds (Glass, Ping, Hero…).
 - **New sessions start in:** the default folder (a project's own folder wins).
 
 ## Where it keeps things

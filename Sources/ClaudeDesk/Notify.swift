@@ -18,7 +18,11 @@ enum Notify {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = "Finished — your turn"
-        content.sound = .default
+        switch Pref.notificationSound {
+        case "default": content.sound = .default
+        case "none": content.sound = nil
+        case let name: content.sound = UNNotificationSound(named: UNNotificationSoundName("\(name).aiff"))
+        }
         content.userInfo = ["session": sessionId]
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: "waiting-\(sessionId)", content: content, trigger: nil))

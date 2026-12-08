@@ -5,6 +5,12 @@ enum Pref {
     static let closeTab = "closeTabAction"        // "ask" (or missing), "keep", "stop"
     static let notify = "notifyWhenDone"          // Bool, default on
     static let startFolder = "defaultFolder"      // folder new sessions start in
+    static let sound = "notificationSound"        // "default", "none", or a Mac alert sound name (Glass, Ping…)
+
+    /// The Mac alert sounds; make-app.sh copies them into the app, where notifications can use them.
+    static let sounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop",
+                         "Purr", "Sosumi", "Submarine", "Tink"]
+    static var notificationSound: String { UserDefaults.standard.string(forKey: sound) ?? "default" }
 
     static var notifyWhenDone: Bool { UserDefaults.standard.object(forKey: notify) as? Bool ?? true }
     static var newSessionFolder: String { UserDefaults.standard.string(forKey: startFolder) ?? Claude.devFolder }
@@ -14,6 +20,7 @@ struct SettingsView: View {
     @AppStorage(Pref.closeTab) private var closeTab = "ask"
     @AppStorage(Pref.notify) private var notify = true
     @AppStorage(Pref.startFolder) private var folder = Claude.devFolder
+    @AppStorage(Pref.sound) private var sound = "default"
 
     var body: some View {
         Form {
@@ -23,6 +30,14 @@ struct SettingsView: View {
                 Text("Stop the session").tag("stop")
             }
             Toggle("Notify when a background session finishes", isOn: $notify)
+            Picker("Notification sound", selection: $sound) {
+                Text("macOS default").tag("default")
+                Text("None").tag("none")
+                Divider()
+                ForEach(Pref.sounds, id: \.self) { Text($0).tag($0) }
+            }
+            .disabled(!notify)
+            .onChange(of: sound) { NSSound(named: NSSound.Name(sound))?.play() }   // hear it as you pick
             LabeledContent("New sessions start in") {
                 HStack {
                     Text((folder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
