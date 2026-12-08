@@ -96,7 +96,6 @@ struct TopHeight: PreferenceKey {
 struct Sidebar: View {
     @EnvironmentObject var model: DeskModel
     @State private var topHeight: CGFloat = 80
-    @State private var draggingPin: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -122,7 +121,9 @@ struct Sidebar: View {
                     VStack(alignment: .leading, spacing: 1) {
                         let results = model.searchResults
                         SectionHeader(results.isEmpty ? "No matches" : "\(results.count) found")
-                        ForEach(results) { SessionRow(session: $0, depth: 0) }
+                        ForEach(Array(results.enumerated()), id: \.element.id) { index, session in
+                            SessionRow(session: session, depth: 0, picked: index == model.searchPick)
+                        }
                     }
                     .padding(.bottom, 12)
                 }
@@ -143,8 +144,7 @@ struct Sidebar: View {
                                             case .session(let id): SessionList(group: model.pinnedGroup(id), depth: 0)
                                             }
                                         }
-                                        .onDrag { draggingPin = pin.key; return NSItemProvider(object: pin.key as NSString) }
-                                        .onDrop(of: [.text], delegate: PinDrop(target: pin.key, dragging: $draggingPin, model: model))
+                                        .onDrop(of: [.text], delegate: PinDrop(target: pin.key, model: model))
                                     }
                                 }
                                 SectionHeader("Live")
@@ -322,11 +322,13 @@ struct SectionHeader: View {
 struct ProjectGroup: View {
     @EnvironmentObject var model: DeskModel
     let name: String
-    @State private var expanded = false   // folded until you open it
     @State private var hover = false
+    @State private var targeted = false   // a session is dragged over it
 
     var body: some View {
-        Button { expanded.toggle() } label: {
+        // Folded until you open it; the choice is saved.
+        let expanded = model.state.projects[name]?.open == true
+        Button { model.setOpen(project: name, !expanded) } label: {
             HStack(spacing: 6) {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .font(.system(size: 9, weight: .semibold)).foregroundStyle(UI.dim).frame(width: 10)
@@ -345,10 +347,15 @@ struct ProjectGroup: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(RowButton())
+        .buttonStyle(RowButton(selected: targeted))
         .help(model.state.projects[name]?.cwd ?? "")
         .onHover { hover = $0 }
         .contextMenu { menuItems }
+        .onDrag {
+            model.dragging = DeskModel.Pin.project(name).key
+            return NSItemProvider(object: DeskModel.Pin.project(name).key as NSString)
+        }
+        .onDrop(of: [.text], delegate: ProjectDrop(name: name, model: model, targeted: $targeted))
         if expanded {
             SessionList(group: model.sessions(inProject: name), depth: 1)
         }
@@ -400,6 +407,7 @@ struct SessionRow: View {
     let session: SessionInfo
     let depth: Int
     var forkCount = 0
+    var picked = false   // highlighted with ↑/↓ in search results
     @State private var hover = false
 
     var body: some View {
@@ -462,10 +470,15 @@ struct SessionRow: View {
             .padding(.leading, CGFloat(depth) * 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(RowButton(selected: isSelected))
+        .buttonStyle(RowButton(selected: isSelected || picked))
         .help(session.cwd)
         .onHover { hover = $0 }
         .contextMenu { menuItems }
+        // Drag onto a project to move it there, or along the pinned list to reorder.
+        .onDrag {
+            model.dragging = "session:" + session.id
+            return NSItemProvider(object: ("session:" + session.id) as NSString)
+        }
     }
 
     @ViewBuilder private var menuItems: some View {
@@ -475,6 +488,7 @@ struct SessionRow: View {
             Button("Fork") { model.fork(session) }
             Button(meta.pinned ? "Unpin" : "Pin") { model.togglePin(session) }
             Button("Rename…") { model.rename(session) }
+            Button("Copy resume command") { model.copyResumeCommand(session) }
             Menu("Move to project") {
                 ForEach(model.state.projects.keys.sorted(), id: \.self) { name in
                     Button(name) { model.move(session, to: name) }
@@ -604,18 +618,50 @@ struct Spinner: View {
 /// Moves the dragged pin into the place of the pin it's over; the order is saved.
 struct PinDrop: DropDelegate {
     let target: String
-    @Binding var dragging: String?
     let model: DeskModel
 
     func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target else { return }
+        guard let dragging = model.dragging, dragging != target else { return }
         withAnimation(.easeOut(duration: 0.15)) { model.movePin(dragging, to: target) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
 
     func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
+        model.dragging = nil
+        return true
+    }
+}
+
+/// A project row as a drop target: a session dropped on it joins the project; a pin dragged
+/// over a pinned project swaps places with it, as on any other pinned row.
+struct ProjectDrop: DropDelegate {
+    let name: String
+    let model: DeskModel
+    @Binding var targeted: Bool
+
+    private var takesSession: Bool {
+        guard let key = model.dragging, key.hasPrefix("session:") else { return false }
+        let id = String(key.dropFirst("session:".count))
+        return !model.state.meta(id).pinned && model.state.project(of: id) != name
+    }
+
+    func dropEntered(info: DropInfo) {
+        targeted = takesSession
+        let key = DeskModel.Pin.project(name).key
+        if let dragging = model.dragging, dragging != key, model.state.projects[name]?.pinned == true {
+            withAnimation(.easeOut(duration: 0.15)) { model.movePin(dragging, to: key) }
+        }
+    }
+
+    func dropExited(info: DropInfo) { targeted = false }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: takesSession ? .copy : .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { targeted = false; model.dragging = nil }
+        guard let key = model.dragging else { return false }
+        _ = model.drop(key, onProject: name)
         return true
     }
 }

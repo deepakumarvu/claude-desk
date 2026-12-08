@@ -34,23 +34,25 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Sidebar**
   - **Live:** every running session. Forks stay with their parent and fold away with an arrow.
   - **Pinned:** projects and sessions in one list, in the order you pinned them. Drag to rearrange.
-  - **Projects:** named groups of sessions, each with the folder its new sessions start in.
+  - **Projects:** named groups of sessions, each with the folder its new sessions start in. Drag a session onto a
+    project to move it there. Projects you unfold stay unfolded across launches.
   - **Recents:** the rest, newest first.
-  - Search covers names, past names, folders and projects.
+  - Search covers names, past names, folders and projects. ↑/↓ pick a result, ⏎ opens it.
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
   - Each tab shows the session's state: working, finished and waiting for you, or idle.
   - Drag a tab sideways to reorder; the order is kept across launches.
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent.
-- **Fork, rename, pin, move to project, stop, delete** from the right-click menu, or the **⋯** that shows when you
+- **Fork, rename, pin, move to project, copy a resume command, stop, delete** from the right-click menu, or the **⋯** that shows when you
   hover a session. Deleting a session with forks asks whether to delete the forks too.
 - **Right panel:**
   - folder and git branch
   - model and how full its context is
   - what its tokens would cost at API prices (subagents included; nothing is billed per token on a subscription),
     and its working time (gaps over 5 minutes left out)
-  - files the session changed (click to preview: Markdown formatted, HTML, images, PDFs)
+  - files the session changed (click to preview: Markdown formatted, HTML, images, PDFs; **Changes** shows the
+    file's git diff against the last commit)
   - pages it published to claude.ai
 - **Side terminal:** a plain shell in the session's folder, above the details panel.
 - **Drop files or folders** on a terminal to paste their paths; a dropped image is attached to the message.

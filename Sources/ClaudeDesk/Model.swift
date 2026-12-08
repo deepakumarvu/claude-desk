@@ -12,12 +12,18 @@ final class DeskModel: ObservableObject {
     @Published var details: SessionDetails?
     @Published var branch: String?
     @Published var message: String?
-    @Published var search = ""
+    @Published var search = "" { didSet { searchPick = 0 } }
     @Published var quickOpen = false
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
     @Published var showRightColumn = true { didSet { saveWorkspace() } }
     @Published var previewPath: String?
+    /// The preview shows the file's git changes instead of the file.
+    @Published var previewDiff = false
+    /// Row picked with ↑/↓ in the sidebar search results.
+    @Published var searchPick = 0
+    /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
+    var dragging: String?
     @Published var rightWidth: CGFloat = 340
     @Published var shellHeight: CGFloat = 380
     /// True until last time's tabs are back: no saving the (still empty) tab list over them before then.
@@ -41,6 +47,7 @@ final class DeskModel: ObservableObject {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }
         if let i = args.firstIndex(of: "--preview"), i + 1 < args.count { previewPath = args[i + 1] }
+        previewDiff = args.contains("--changes")
         let workspace = state.workspace ?? Workspace()
         rightWidth = workspace.rightWidth
         shellHeight = workspace.shellHeight
@@ -77,6 +84,7 @@ final class DeskModel: ObservableObject {
         // terminal sees the key, so it works while typing in a session.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if MainActor.assumeIsolated({ self.searchKey(event) }) { return nil }
             guard event.keyCode == 48, mods.contains(.control), !mods.contains(.command),
                   !mods.contains(.option) else { return event }
             MainActor.assumeIsolated { self.switchTab(by: mods.contains(.shift) ? -1 : 1) }
@@ -598,6 +606,42 @@ final class DeskModel: ObservableObject {
     }
 
     func move(_ session: SessionInfo, to project: String?) { update(session.id) { $0.project = project } }
+
+    /// ↑/↓ move through the sidebar search results and ⏎ opens the picked one, while the search box has the keyboard.
+    private func searchKey(_ event: NSEvent) -> Bool {
+        guard !search.isEmpty, [125, 126, 36, 76].contains(event.keyCode),
+              let editor = event.window?.firstResponder as? NSTextView,
+              (editor.delegate as? NSTextField)?.placeholderString == "Search sessions" else { return false }
+        let results = searchResults
+        guard !results.isEmpty else { return false }
+        switch event.keyCode {
+        case 125: searchPick = min(searchPick + 1, results.count - 1)
+        case 126: searchPick = max(searchPick - 1, 0)
+        default: open(results[min(searchPick, results.count - 1)])
+        }
+        return true
+    }
+
+    func copyResumeCommand(_ session: SessionInfo) {
+        let command = "cd \(DeskTerminalView.escaped(session.cwd)) && claude --resume \(session.id)"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+        message = "Copied: \(command)"
+    }
+
+    func setOpen(project name: String, _ open: Bool) {
+        state.projects[name]?.open = open ? true : nil
+        state.save()
+    }
+
+    /// A session dropped on a project joins it. A pinned session stays at its own pin.
+    func drop(_ key: String, onProject name: String) -> Bool {
+        guard key.hasPrefix("session:"), let session = sessions.first(where: { "session:" + $0.id == key }),
+              !state.meta(session.id).pinned, state.project(of: session.id) != name else { return false }
+        move(session, to: name)
+        setOpen(project: name, true)
+        return true
+    }
 
     func rename(_ session: SessionInfo) {
         guard let name = Ask.text("Rename session", value: title(session)) else { return }

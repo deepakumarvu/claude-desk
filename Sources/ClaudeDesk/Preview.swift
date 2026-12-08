@@ -13,6 +13,12 @@ struct PreviewColumn: View {
                 Image(systemName: "doc.text").foregroundStyle(UI.dim)
                 Text((path as NSString).lastPathComponent).lineLimit(1).help(path)
                 Spacer()
+                Picker("", selection: $model.previewDiff) {
+                    Text("File").tag(false)
+                    Text("Changes").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("Changes: what differs from the last git commit")
                 Button { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } label: {
                     Image(systemName: "arrow.up.forward.app")
                 }
@@ -24,13 +30,14 @@ struct PreviewColumn: View {
             .frame(height: 36)
             .background(UI.tabBar)
             .overlay(alignment: .bottom) { Rectangle().fill(UI.border).frame(height: 1) }
-            WebPreview(path: path) { model.previewPath = $0 }
+            WebPreview(path: path, diff: model.previewDiff) { model.previewPath = $0 }
         }
     }
 }
 
 struct WebPreview: NSViewRepresentable {
     let path: String
+    let diff: Bool
     let openFile: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(openFile: openFile) }
@@ -44,13 +51,14 @@ struct WebPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
-        context.coordinator.show(path)
+        context.coordinator.show(path, diff: diff)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         weak var view: WKWebView?
         let openFile: (String) -> Void
         private var path = ""
+        private var diff = false
 
         init(openFile: @escaping (String) -> Void) { self.openFile = openFile }
 
@@ -73,9 +81,10 @@ struct WebPreview: NSViewRepresentable {
         private var modified: Date?
         private var timer: Timer?
 
-        func show(_ newPath: String) {
-            guard newPath != path else { return }
+        func show(_ newPath: String, diff newDiff: Bool) {
+            guard newPath != path || newDiff != diff else { return }
             path = newPath
+            diff = newDiff
             load()
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.reloadIfChanged() }
@@ -93,6 +102,11 @@ struct WebPreview: NSViewRepresentable {
             let url = URL(fileURLWithPath: path)
             modified = try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
             let folder = url.deletingLastPathComponent()
+            if diff {
+                let page = Diff.html(path)
+                view.loadHTMLString(Page.wrap(page), baseURL: folder)
+                return
+            }
             switch url.pathExtension.lowercased() {
             case "html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "svg", "webp":
                 view.loadFileURL(url, allowingReadAccessTo: folder)
@@ -105,6 +119,60 @@ struct WebPreview: NSViewRepresentable {
             }
         }
     }
+}
+
+/// A file's changes since the last git commit, as colored lines.
+enum Diff {
+    static func html(_ path: String) -> String {
+        let folder = (path as NSString).deletingLastPathComponent
+        guard git(["rev-parse", "--is-inside-work-tree"], in: folder).hasPrefix("true") else {
+            return note("Not in a git repository, so there are no changes to show.")
+        }
+        let diff = git(["diff", "--no-color", "--no-ext-diff", "HEAD", "--", path], in: folder)
+        if diff.isEmpty {
+            let tracked = !git(["ls-files", "--", path], in: folder).isEmpty
+            guard !tracked else { return note("No changes since the last commit.") }
+            // Not in git yet: the whole file is new.
+            let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            return note("New file, not in git yet.") + lines(text.components(separatedBy: "\n").map { "+" + $0 })
+        }
+        return lines(diff.components(separatedBy: "\n"))
+    }
+
+    /// git directly, not through a login shell: this runs on every reload of the preview.
+    private static func git(_ args: [String], in folder: String) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = args
+        process.currentDirectoryURL = URL(fileURLWithPath: folder)
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return "" }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func lines(_ lines: [String]) -> String {
+        let header = ["diff --git", "index ", "--- ", "+++ ", "new file mode", "deleted file mode", "similarity", "rename "]
+        let rows = lines.filter { line in !header.contains { line.hasPrefix($0) } }.map { line -> String in
+            let kind = line.hasPrefix("@@") ? "hunk" : line.hasPrefix("+") ? "add" : line.hasPrefix("-") ? "del" : "same"
+            return "<div class=\"\(kind)\">\(Markdown.escape(line.isEmpty ? " " : line))</div>"
+        }
+        return """
+        <style>
+        .diff { font: 12.5px "MesloLGS NF", Menlo, monospace; white-space: pre-wrap; }
+        .diff div { padding: 0 8px; }
+        .add { background: rgba(80, 160, 90, 0.22); }
+        .del { background: rgba(200, 80, 70, 0.22); }
+        .hunk { color: #9c9a92; margin-top: 10px; }
+        </style>
+        <div class="diff">\(rows.joined())</div>
+        """
+    }
+
+    private static func note(_ text: String) -> String { "<p style=\"color:#9c9a92\">\(text)</p>" }
 }
 
 enum Page {

@@ -5,6 +5,7 @@ import AppKit
 struct Project: Codable, Hashable {
     var cwd: String
     var pinned = false
+    var open: Bool?          // unfolded in the sidebar; folded when missing
 }
 
 struct SessionMeta: Codable, Hashable {
