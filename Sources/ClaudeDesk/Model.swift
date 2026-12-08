@@ -26,6 +26,7 @@ final class DeskModel: ObservableObject {
     /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
     var dragging: String?
     @Published var rightWidth: CGFloat = 340
+    @Published var sidebarWidth: CGFloat = 250
     @Published var shellHeight: CGFloat = 380
     /// True until last time's tabs are back: no saving the (still empty) tab list over them before then.
     private var restoring = true
@@ -51,6 +52,7 @@ final class DeskModel: ObservableObject {
         previewDiff = args.contains("--changes")
         let workspace = state.workspace ?? Workspace()
         rightWidth = workspace.rightWidth
+        sidebarWidth = workspace.sidebarWidth ?? 250
         shellHeight = workspace.shellHeight
         showRightColumn = workspace.showRightColumn
         showSidebar = workspace.showSidebar ?? true
@@ -123,6 +125,10 @@ final class DeskModel: ObservableObject {
                 }
                 self.restoring = false
                 self.selectedTabId = self.tabs.first { $0.sessionId == workspace.selected }?.id ?? self.tabs.first?.id
+                // Side terminals that were open come back (a fresh shell in the session's folder).
+                for tab in self.tabs where (workspace.shellTabs ?? []).contains(tab.sessionId) && !tab.showShell {
+                    tab.toggleShell()
+                }
                 // `--shell` / `--quick-open` open the side terminal / ⌘P box at launch (for checking the layout).
                 if CommandLine.arguments.contains("--shell") { self.selectedTab?.toggleShell() }
                 if CommandLine.arguments.contains("--quick-open") { self.quickOpen = true }
@@ -147,7 +153,8 @@ final class DeskModel: ObservableObject {
         guard !restoring else { return }
         state.workspace = Workspace(openTabs: tabs.map(\.sessionId), selected: selectedTab?.sessionId,
                                     rightWidth: rightWidth, shellHeight: shellHeight, showRightColumn: showRightColumn,
-                                    showSidebar: showSidebar ? nil : false)
+                                    showSidebar: showSidebar ? nil : false, sidebarWidth: sidebarWidth,
+                                    shellTabs: tabs.filter(\.showShell).map(\.sessionId))
         state.save()
     }
 

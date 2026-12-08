@@ -51,12 +51,13 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - model and how full its context is
   - what its tokens would cost at API prices (subagents included; nothing is billed per token on a subscription),
     and its working time (gaps over 5 minutes left out)
-  - files the session changed (click to preview: Markdown formatted, HTML, images, PDFs; **Changes** shows the
+  - files the session changed, grouped by folder (click to preview: Markdown formatted, HTML, images, PDFs; **Changes** shows the
     file's git diff against the last commit)
   - pages it published to claude.ai
 - **Side terminal:** a plain shell in the session's folder, above the details panel.
 - **Drop files or folders** on a terminal to paste their paths; a dropped image is attached to the message.
-- **Restores the window on launch:** open tabs, the selected one, panel sizes.
+- **Restores the window on launch:** open tabs, the selected one, panel sizes (sessions list included), and side
+  terminals that were open (as fresh shells).
 
 ## Requirements
 
@@ -101,6 +102,7 @@ with a lasting certificate it asks once instead of after every build.
 - **Notify when a background session finishes:** on or off.
 - **Notification sound:** macOS default, none, or one of the Mac alert sounds (Glass, Ping, Hero…).
 - **New sessions start in:** the default folder (a project's own folder wins).
+- **Open at login:** starts Claude Desk when you log in (listed under System Settings ▸ General ▸ Login Items).
 
 ## Where it keeps things
 

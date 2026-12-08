@@ -92,7 +92,9 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
     let terminal: DeskTerminalView
     /// Plain shell beside the session, started on first use; hiding it keeps it running.
     @Published var shell: DeskTerminalView?
-    @Published var showShell = false
+    @Published var showShell = false {
+        didSet { Task { @MainActor in DeskModel.shared?.saveWorkspace() } }   // remembered for next launch
+    }
     /// The session stopped by itself (not closed here): the tab stays, offering to resume it.
     @Published var ended = false
     var closedHere = false

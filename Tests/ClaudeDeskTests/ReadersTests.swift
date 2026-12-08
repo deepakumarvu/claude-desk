@@ -242,3 +242,14 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Diff.html(file.path).contains("Not in a git repository"))
     }
 }
+
+@Suite struct OutputsTests {
+    @Test func groupsByFolderNewestFirstWithRelativeLabels() {
+        let files = ["/w/app/a/README.md", "/w/app/b/README.md", "/w/app/x.txt", "/w/app/a/c.swift", "/other/z.md"]
+
+        let groups = Outputs.grouped(files, base: "/w/app")
+
+        #expect(groups.map(\.label) == ["/other", "a", "app", "b"])
+        #expect(groups.map(\.files) == [["/other/z.md"], ["/w/app/a/c.swift", "/w/app/a/README.md"], ["/w/app/x.txt"], ["/w/app/b/README.md"]])
+    }
+}

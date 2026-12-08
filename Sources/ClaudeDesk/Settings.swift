@@ -1,4 +1,5 @@
 // Claude Desk ▸ Settings… (⌘,). Values live in UserDefaults; the rest of the app reads them by these keys.
+import ServiceManagement
 import SwiftUI
 
 enum Pref {
@@ -21,6 +22,8 @@ struct SettingsView: View {
     @AppStorage(Pref.notify) private var notify = true
     @AppStorage(Pref.startFolder) private var folder = Claude.devFolder
     @AppStorage(Pref.sound) private var sound = "default"
+    /// Kept by macOS (System Settings ▸ General ▸ Login Items), not by the app.
+    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         Form {
@@ -38,6 +41,12 @@ struct SettingsView: View {
             }
             .disabled(!notify)
             .onChange(of: sound) { NSSound(named: NSSound.Name(sound))?.play() }   // hear it as you pick
+            Toggle("Open at login", isOn: $openAtLogin)
+                .disabled(!Notify.available)   // only the installed app, not a bare build
+                .onChange(of: openAtLogin) {
+                    if openAtLogin { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+                    openAtLogin = SMAppService.mainApp.status == .enabled   // show what macOS actually did
+                }
             LabeledContent("New sessions start in") {
                 HStack {
                     Text((folder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
