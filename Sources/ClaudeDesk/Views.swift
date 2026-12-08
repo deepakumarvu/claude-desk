@@ -565,6 +565,23 @@ struct Spinner: View {
     }
 }
 
+/// The tab's ×: a 20-point target with a hover background, not just the glyph.
+struct CloseButton: View {
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                .frame(width: 20, height: 20)
+                .background(RoundedRectangle(cornerRadius: 4).fill(hover ? UI.selected : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(hover ? UI.text : UI.dim)
+        .onHover { hover = $0 }
+        .help("Close tab")
+    }
+}
+
 struct TabItem: View {
     @EnvironmentObject var model: DeskModel
     @ObservedObject var tab: SessionTab
@@ -575,9 +592,7 @@ struct TabItem: View {
         HStack(spacing: 8) {
             TabStatus(sessionId: tab.sessionId)
             Text(tab.title.count > 28 ? tab.title.prefix(27) + "…" : tab.title).lineLimit(1)
-            Button { model.closeAsking(tab) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
-                .buttonStyle(.plain).foregroundStyle(UI.dim)
-                .help("Close tab")
+            CloseButton { model.closeAsking(tab) }
         }
         .padding(.horizontal, 12)
         .frame(height: 36)

@@ -9,6 +9,7 @@ struct SessionInfo: Identifiable, Hashable {
     let modified: Date
     let file: URL
     var renamedAt: Date? = nil   // last /rename in the session (Claude saves it in custom-title.json)
+    var started: Date = .distantPast   // when the session began (its transcript was created)
 }
 
 /// What the right panel shows for one session.
@@ -106,7 +107,8 @@ enum Claude {
             let title = titleFromEnd(file) ?? titles(file).current ?? "Untitled"
             info = SessionInfo(id: file.deletingPathExtension().lastPathComponent, title: title,
                                cwd: head.cwd, modified: lastMessageTime(file) ?? modified, file: file,
-                               renamedAt: lastRename(file))
+                               renamedAt: lastRename(file),
+                               started: (try? file.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? modified)
         }
         cacheLock.lock()
         cache[file.path] = (modified, info)

@@ -155,9 +155,9 @@ final class DeskModel: ObservableObject {
             let listed = Set(sessions.map(\.id))
             let unsaved = running.compactMap { r -> SessionInfo? in
                 guard r.kind == "background", let id = r.sessionId, !listed.contains(id) else { return nil }
-                return SessionInfo(id: id, title: "New session", cwd: r.cwd ?? Claude.devFolder,
-                                   modified: Date(timeIntervalSince1970: (r.startedAt ?? 0) / 1000),
-                                   file: Claude.projects.appendingPathComponent("unsaved/\(id).jsonl"))
+                let started = Date(timeIntervalSince1970: (r.startedAt ?? 0) / 1000)
+                return SessionInfo(id: id, title: "New session", cwd: r.cwd ?? Claude.devFolder, modified: started,
+                                   file: Claude.projects.appendingPathComponent("unsaved/\(id).jsonl"), started: started)
             }
             await MainActor.run {
                 self.refreshing = false
@@ -277,9 +277,11 @@ final class DeskModel: ObservableObject {
     var pinnedSessions: [SessionInfo] { sessions.filter(isPinned) }
 
     /// Families with a running member, except pinned ones (they sit just above, under Pinned).
+    /// Newest started first, and only that: activity doesn't reorder them, so rows stay put while sessions work.
     var liveSessions: [SessionInfo] {
         let live = liveRoots
         return sessions.filter { live.contains(root(of: $0.id)) && !isPinned($0) }
+            .sorted { ($0.started, $0.id) > ($1.started, $1.id) }
     }
 
     /// Recents: families with nothing running, outside projects and pins, newest first.
