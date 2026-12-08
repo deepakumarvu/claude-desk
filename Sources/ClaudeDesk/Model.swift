@@ -20,7 +20,8 @@ final class DeskModel: ObservableObject {
     @Published var previewPath: String?
     @Published var rightWidth: CGFloat = 340
     @Published var shellHeight: CGFloat = 380
-    private var restoring = false
+    /// True until last time's tabs are back: no saving the (still empty) tab list over them before then.
+    private var restoring = true
 
     var selectedTab: SessionTab? { tabs.first { $0.id == selectedTabId } }
 
@@ -43,7 +44,7 @@ final class DeskModel: ObservableObject {
         rightWidth = workspace.rightWidth
         shellHeight = workspace.shellHeight
         showRightColumn = workspace.showRightColumn
-        if !args.contains("--open") { restore(workspace) }
+        restore(workspace)
         if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
             let id = args[i + 1]
             Task.detached {
@@ -88,8 +89,7 @@ final class DeskModel: ObservableObject {
 
     /// Reopen last time's tabs: attach to sessions still running, resume the others in the background.
     private func restore(_ workspace: Workspace) {
-        guard !workspace.openTabs.isEmpty else { return }
-        restoring = true
+        guard !workspace.openTabs.isEmpty else { restoring = false; return }
         Task.detached {
             let all = Claude.allSessions()
             let running = Claude.running()
