@@ -504,8 +504,7 @@ struct TabStatus: View {
     var body: some View {
         Group {
             if model.running[sessionId]?.status == "busy" {
-                ProgressView().controlSize(.mini).scaleEffect(0.7).tint(UI.accent)
-                    .help("Working")
+                Spinner().help("Working")
             } else if model.waiting.contains(sessionId) {
                 Circle().fill(UI.accent).frame(width: 7, height: 7)
                     .help("Finished — waiting for you")
@@ -515,6 +514,20 @@ struct TabStatus: View {
             }
         }
         .frame(width: 12, height: 12)
+    }
+}
+
+/// An orange ring with a gap, turning: easy to spot on a dark tab.
+struct Spinner: View {
+    @State private var turning = false
+
+    var body: some View {
+        Circle().trim(from: 0.15, to: 1)
+            .stroke(UI.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .frame(width: 11, height: 11)
+            .rotationEffect(.degrees(turning ? 360 : 0))
+            .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
+            .onAppear { turning = true }
     }
 }
 
