@@ -1,0 +1,338 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+@MainActor
+final class DeskModel: ObservableObject {
+    @Published var sessions: [SessionInfo] = []
+    @Published var running: [String: RunningSession] = [:]   // by session id
+    @Published var state = DeskState.load()
+    @Published var tabs: [SessionTab] = []
+    @Published var selectedTabId: UUID?
+    @Published var details: SessionDetails?
+    @Published var branch: String?
+    @Published var message: String?
+    @Published var search = ""
+    @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
+    private var refreshing = false
+    @Published var showRightColumn = true
+    @Published var rightWidth: CGFloat = 340
+    @Published var shellHeight: CGFloat = 380
+
+    var selectedTab: SessionTab? { tabs.first { $0.id == selectedTabId } }
+
+    init() {
+        refresh()
+        // `ClaudeDesk --open <session id>` opens that session on launch; `--search <words>` fills the search box.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }
+        if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
+            let id = args[i + 1]
+            Task.detached {
+                let session = Claude.allSessions().first { $0.id.hasPrefix(id) }
+                let running = Claude.running()
+                await MainActor.run {
+                    self.setRunning(running)
+                    if let session { self.open(session) } else { self.message = "No session \(id)" }
+                }
+            }
+        }
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+            Task { @MainActor in self.refresh() }
+        }
+        // A click anywhere inside a terminal (including SwiftTerm's inner views) gives it the keyboard.
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            var view = event.window?.contentView?.hitTest(event.locationInWindow)
+            while let current = view, !(current is DeskTerminalView) { view = current.superview }
+            if let terminal = view { event.window?.makeFirstResponder(terminal) }
+            return event
+        }
+        // Coming back to the window: hand the keyboard back to the open tab's terminal.
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+            Task { @MainActor in
+                guard let window = note.object as? NSWindow, window.firstResponder === window,
+                      let terminal = self.selectedTab?.terminal, terminal.window === window else { return }
+                window.makeFirstResponder(terminal)
+            }
+        }
+    }
+
+    // MARK: - reading
+
+    func refresh() {
+        guard !refreshing else { return }   // a slow first scan must not pile up
+        refreshing = true
+        let detailsFile = selectedTab.flatMap { tab in sessions.first { $0.id == tab.sessionId }?.file }
+        let cwd = selectedTab?.cwd
+        Task.detached {
+            let sessions = Claude.allSessions()
+            let running = Claude.running()
+            let details = detailsFile.map(Claude.details(of:))
+            let branch = cwd.map { Claude.shell("git branch --show-current 2>/dev/null", in: $0) }
+            // A new or forked session has no transcript until its first message: list it from the running list.
+            let listed = Set(sessions.map(\.id))
+            let unsaved = running.compactMap { r -> SessionInfo? in
+                guard r.kind == "background", let id = r.sessionId, !listed.contains(id) else { return nil }
+                return SessionInfo(id: id, title: "New session", cwd: r.cwd ?? Claude.devFolder,
+                                   modified: Date(timeIntervalSince1970: (r.startedAt ?? 0) / 1000),
+                                   file: Claude.projects.appendingPathComponent("unsaved/\(id).jsonl"))
+            }
+            await MainActor.run {
+                self.refreshing = false
+                self.sessions = unsaved + sessions
+                self.setRunning(running)
+                let all = self.sessions
+                Task.detached(priority: .background) {
+                    let past = Dictionary(all.map { ($0.id, Claude.pastTitles($0)) }, uniquingKeysWith: { a, _ in a })
+                    await MainActor.run { self.pastTitles = past }
+                }
+                // Tabs follow renames made inside the session (/rename) or by Claude.
+                for tab in self.tabs {
+                    if let session = self.sessions.first(where: { $0.id == tab.sessionId }),
+                       tab.title != self.title(session) {
+                        tab.title = self.title(session)
+                    }
+                }
+                self.details = details
+                self.branch = branch?.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+    }
+
+    private func setRunning(_ list: [RunningSession]) {
+        running = Dictionary(list.compactMap { r in r.sessionId.map { ($0, r) } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    func title(_ session: SessionInfo) -> String { state.meta(session.id).name ?? session.title }
+
+    /// Sessions that are not forks of another listed session, for a group.
+    func roots(_ list: [SessionInfo]) -> [SessionInfo] {
+        let ids = Set(sessions.map(\.id))
+        return list.filter { state.meta($0.id).parent.map { !ids.contains($0) } ?? true }
+    }
+
+    func forks(of id: String) -> [SessionInfo] {
+        sessions.filter { state.meta($0.id).parent == id }
+    }
+
+    var pinnedProjects: [String] { state.projects.filter(\.value.pinned).keys.sorted() }
+    var otherProjects: [String] { state.projects.filter { !$0.value.pinned }.keys.sorted() }
+
+    func sessions(inProject name: String) -> [SessionInfo] {
+        sessions.filter { state.project(of: $0.id) == name && !state.meta($0.id).pinned }
+    }
+
+    var pinnedSessions: [SessionInfo] { sessions.filter { state.meta($0.id).pinned } }
+
+    /// Every running session, except pinned ones (they sit just above, under Pinned).
+    var liveSessions: [SessionInfo] {
+        sessions.filter { running[$0.id] != nil && !state.meta($0.id).pinned }
+    }
+
+    /// Recents: stopped sessions outside projects and pins, newest first. The sidebar shows `recentLimit`.
+    var looseSessions: [SessionInfo] {
+        sessions.filter { running[$0.id] == nil && state.project(of: $0.id) == nil && !state.meta($0.id).pinned }
+    }
+    @Published var recentLimit = 10
+
+    /// Every session whose name, title, folder or id contains the search words.
+    /// The old name that matched the search, when the current one didn't.
+    func matchedPastTitle(_ session: SessionInfo) -> String? {
+        let words = search.lowercased().split(separator: " ").map(String.init)
+        guard !words.isEmpty, !words.allSatisfy({ title(session).lowercased().contains($0) }) else { return nil }
+        return (pastTitles[session.id] ?? []).first { past in words.allSatisfy { past.lowercased().contains($0) } }
+    }
+
+    var searchResults: [SessionInfo] {
+        let words = search.lowercased().split(separator: " ").map(String.init)
+        return sessions.filter { session in
+            let text = ([title(session), session.title, session.cwd, session.id, state.project(of: session.id) ?? ""]
+                        + (pastTitles[session.id] ?? [])).joined(separator: " ").lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
+    }
+
+    // MARK: - tabs
+
+    func select(_ tab: SessionTab) {
+        selectedTabId = tab.id
+        details = nil
+        refresh()
+    }
+
+    /// Open a saved session: switch to its tab, else attach to it, starting it in the background first if needed.
+    func open(_ session: SessionInfo) {
+        if let tab = tabs.first(where: { $0.sessionId == session.id }) { return select(tab) }
+        if let live = running[session.id], live.kind == "interactive" {
+            message = "“\(title(session))” is open in another terminal (pid \(live.pid ?? 0)). Close it there first."
+            return
+        }
+        if let short = running[session.id]?.id {
+            return addTab(sessionId: session.id, shortId: short, title: title(session), cwd: session.cwd)
+        }
+        startAndAttach(resuming: session.id, title: title(session), cwd: session.cwd)
+    }
+
+    func newSession(inProject project: String? = nil) {
+        let cwd = project.flatMap { state.projects[$0]?.cwd } ?? Claude.devFolder
+        startAndAttach(resuming: nil, title: "New session", cwd: cwd) { id in
+            if let project { self.update(id) { $0.project = project } }
+        }
+    }
+
+    func fork(_ session: SessionInfo) {
+        let name = "fork of \(title(session))"
+        startAndAttach(resuming: session.id, fork: true, title: name, cwd: session.cwd) { id in
+            self.update(id) { $0.parent = session.id; $0.name = name }
+        }
+    }
+
+    func close(_ tab: SessionTab) { tab.close() }   // onExit removes it
+
+    /// The tab's ×: ask whether to keep the session running or stop it, unless a choice was saved.
+    func closeAsking(_ tab: SessionTab) {
+        let saved = UserDefaults.standard.string(forKey: "closeTabAction")
+        let stopIt: Bool
+        if let saved {
+            stopIt = saved == "stop"
+        } else {
+            let alert = NSAlert()
+            alert.messageText = "Close “\(tab.title)”?"
+            alert.informativeText = "The session can keep running in the background (reopen it from the sidebar), or stop. Its conversation is saved either way."
+            alert.addButton(withTitle: "Keep running")
+            alert.addButton(withTitle: "Stop session")
+            alert.addButton(withTitle: "Cancel")
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Do the same next time"
+            let answer = alert.runModal()
+            if answer == .alertThirdButtonReturn { return }
+            stopIt = answer == .alertSecondButtonReturn
+            if alert.suppressionButton?.state == .on {
+                UserDefaults.standard.set(stopIt ? "stop" : "keep", forKey: "closeTabAction")
+            }
+        }
+        if stopIt, let session = sessions.first(where: { $0.id == tab.sessionId }) {
+            stop(session)
+        } else {
+            close(tab)
+        }
+    }
+
+    /// Ends a background session (its conversation stays saved and can be reopened). Its tab closes with it.
+    func stop(_ session: SessionInfo) {
+        guard let short = running[session.id]?.id else { return }
+        tabs.filter { $0.sessionId == session.id }.forEach(close)
+        Task.detached {
+            Claude.shell("claude stop \(short)")
+            await MainActor.run { self.refresh() }
+        }
+    }
+
+    func closeSelectedTab() { selectedTab.map(close) }
+
+    private func startAndAttach(resuming sessionId: String?, fork: Bool = false, title: String, cwd: String,
+                                then: ((String) -> Void)? = nil) {
+        message = fork ? "Forking…" : "Starting…"
+        Task.detached {
+            let short = Claude.startBackground(resuming: sessionId, fork: fork, in: cwd)
+            let live = Claude.running().first { $0.id == short }
+            await MainActor.run {
+                self.message = nil
+                // A fork gets a new session id; only a plain resume may fall back to the old one.
+                guard let short, let id = live?.sessionId ?? (fork ? nil : sessionId) else {
+                    self.message = "Couldn't start the session."
+                    return
+                }
+                then?(id)
+                self.addTab(sessionId: id, shortId: short, title: title, cwd: cwd)
+            }
+        }
+    }
+
+    private func addTab(sessionId: String, shortId: String, title: String, cwd: String) {
+        let tab = SessionTab(sessionId: sessionId, shortId: shortId, title: title, cwd: cwd)
+        tab.onExit = { [weak self, weak tab] in
+            guard let self, let tab else { return }
+            let index = self.tabs.firstIndex { $0.id == tab.id }
+            self.tabs.removeAll { $0.id == tab.id }
+            if self.selectedTabId == tab.id, let index {
+                self.selectedTabId = self.tabs.isEmpty ? nil : self.tabs[min(index, self.tabs.count - 1)].id
+            }
+        }
+        tabs.append(tab)
+        select(tab)
+    }
+
+    // MARK: - pins, projects, names
+
+    private func update(_ id: String, _ change: (inout SessionMeta) -> Void) {
+        var meta = state.meta(id)
+        change(&meta)
+        state.sessions[id] = meta
+        state.save()
+    }
+
+    func togglePin(_ session: SessionInfo) { update(session.id) { $0.pinned.toggle() } }
+
+    func move(_ session: SessionInfo, to project: String?) { update(session.id) { $0.project = project } }
+
+    func rename(_ session: SessionInfo) {
+        guard let name = Ask.text("Rename session", value: title(session)) else { return }
+        update(session.id) { $0.name = name.isEmpty ? nil : name }
+        tabs.filter { $0.sessionId == session.id }.forEach { $0.title = title(session) }
+    }
+
+    @discardableResult
+    func newProject(adding session: SessionInfo? = nil) -> String? {
+        guard let name = Ask.text("New project", value: ""), !name.isEmpty,
+              let folder = Ask.folder(start: session?.cwd ?? Claude.devFolder) else { return nil }
+        state.projects[name] = Project(cwd: folder)
+        state.save()
+        if let session { move(session, to: name) }
+        return name
+    }
+
+    func togglePin(project name: String) {
+        state.projects[name]?.pinned.toggle()
+        state.save()
+    }
+
+    func rename(project name: String) {
+        guard let newName = Ask.text("Rename project", value: name), !newName.isEmpty, newName != name,
+              let project = state.projects.removeValue(forKey: name) else { return }
+        state.projects[newName] = project
+        for (id, meta) in state.sessions where meta.project == name { state.sessions[id]?.project = newName }
+        state.save()
+    }
+
+    /// Removes the project only; its sessions go back to Recents.
+    func delete(project name: String) {
+        state.projects[name] = nil
+        for (id, meta) in state.sessions where meta.project == name { state.sessions[id]?.project = nil }
+        state.save()
+    }
+}
+
+/// Small native prompts.
+enum Ask {
+    @MainActor static func text(_ title: String, value: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        let field = NSTextField(string: value)
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespaces) : nil
+    }
+
+    @MainActor static func folder(start: String) -> String? {
+        let panel = NSOpenPanel()
+        panel.message = "Folder new sessions in this project start in"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: start)
+        return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+}

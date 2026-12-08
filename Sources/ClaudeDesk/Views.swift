@@ -1,0 +1,547 @@
+// Layout follows the Claude desktop app: sessions on the left, the session in the middle with
+// tabs on top, details on the right.
+import SwiftUI
+
+enum UI {
+    static let sidebar = Color(white: 0.105)
+    static let panel = Color(white: 0.105)
+    static let tabBar = Color(white: 0.085)
+    static let border = Color(white: 0.2)
+    static let text = Color(white: 0.92)
+    static let dim = Color(white: 0.55)
+    static let selected = Color(white: 0.2)
+    static let accent = Color(nsColor: Theme.accent)
+}
+
+struct ContentView: View {
+    @EnvironmentObject var model: DeskModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar().frame(width: 250)
+            Divider().overlay(UI.border)
+            // Drag the dividers to resize the session, the side terminal and the details.
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    TabStrip()
+                    if let tab = model.selectedTab {
+                        TerminalHost(view: tab.terminal)
+                            .padding(.leading, 8)
+                            .background(Color(nsColor: Theme.background))
+                    } else {
+                        EmptyState()
+                    }
+                }
+                .frame(minWidth: 400, maxWidth: .infinity)
+                if model.showRightColumn {
+                    DragDivider(axis: .horizontal, size: $model.rightWidth, range: 220...900, invert: true)
+                    RightColumn().frame(width: model.rightWidth)
+                }
+            }
+        }
+        .background(Color(nsColor: Theme.background))
+        .foregroundStyle(UI.text)
+        .font(.system(size: 13))
+    }
+}
+
+struct TopHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+struct Sidebar: View {
+    @EnvironmentObject var model: DeskModel
+    @State private var topHeight: CGFloat = 80
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { model.newSession() } label: {
+                Label("New session", systemImage: "plus").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(RowButton())
+            .padding(.top, 8)
+            Button { model.newProject() } label: {
+                Label("New project", systemImage: "folder.badge.plus").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(RowButton())
+
+            SearchField(text: $model.search)
+                .padding(.horizontal, 4).padding(.vertical, 6)
+
+            if let message = model.message {
+                Text(message).font(.caption).foregroundStyle(UI.dim).padding(.horizontal, 12).padding(.top, 4)
+            }
+
+            if !model.search.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) {
+                        let results = model.searchResults
+                        SectionHeader(results.isEmpty ? "No matches" : "\(results.count) found")
+                        ForEach(results) { SessionRow(session: $0, depth: 0) }
+                    }
+                    .padding(.bottom, 12)
+                }
+            } else {
+                GeometryReader { geo in
+                    VStack(spacing: 0) {
+                        // Top: what you're working on. Sized to fit, at most 45% of the height.
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 1) {
+                                let pinned = model.pinnedSessions
+                                if !model.pinnedProjects.isEmpty || !pinned.isEmpty {
+                                    SectionHeader("Pinned")
+                                    ForEach(model.pinnedProjects, id: \.self) { ProjectGroup(name: $0) }
+                                    SessionList(group: pinned, depth: 0)
+                                }
+                                SectionHeader("Live")
+                                if model.liveSessions.isEmpty {
+                                    Text("Nothing running").font(.system(size: 12)).foregroundStyle(UI.dim)
+                                        .padding(.horizontal, 8).padding(.bottom, 6)
+                                }
+                                SessionList(group: model.liveSessions, depth: 0)
+                            }
+                            .padding(.bottom, 8)
+                            .background(GeometryReader { inner in
+                                Color.clear.preference(key: TopHeight.self, value: inner.size.height)
+                            })
+                        }
+                        .frame(height: min(topHeight, geo.size.height * 0.45))
+                        .onPreferenceChange(TopHeight.self) { topHeight = $0 }
+
+                        Rectangle().fill(UI.border).frame(height: 1).padding(.horizontal, 4)
+
+                        // Bottom: everything else.
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 1) {
+                                if !model.otherProjects.isEmpty {
+                                    SectionHeader("Projects")
+                                    ForEach(model.otherProjects, id: \.self) { ProjectGroup(name: $0) }
+                                }
+                                SectionHeader("Recents")
+                                let recents = model.looseSessions
+                                SessionList(group: Array(recents.prefix(model.recentLimit)), depth: 0)
+                                if recents.count > model.recentLimit {
+                                    Button { model.recentLimit += 20 } label: {
+                                        Text("Show more (\(recents.count - model.recentLimit))")
+                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(RowButton())
+                                }
+                            }
+                            .padding(.bottom, 12)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+        .background(UI.sidebar)
+    }
+}
+
+/// Right column: the tab's shell on top (when shown), its details below.
+struct RightColumn: View {
+    @EnvironmentObject var model: DeskModel
+
+    var body: some View {
+        if let tab = model.selectedTab {
+            ShellAndDetails(tab: tab)
+        } else {
+            RightPanel()
+        }
+    }
+}
+
+struct ShellAndDetails: View {
+    @ObservedObject var tab: SessionTab
+
+    @EnvironmentObject var model: DeskModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if tab.showShell, let shell = tab.shell {
+                TerminalHost(view: shell)
+                    .padding(.leading, 6)
+                    .frame(height: model.shellHeight)
+                    .background(Color(nsColor: Theme.background))
+                DragDivider(axis: .vertical, size: $model.shellHeight, range: 100...1400, invert: false)
+            }
+            RightPanel()
+        }
+    }
+}
+
+/// A 1-pixel line you can drag to resize the view next to it.
+struct DragDivider: View {
+    let axis: Axis
+    @Binding var size: CGFloat
+    let range: ClosedRange<CGFloat>
+    let invert: Bool        // the resized view sits before the line (right column) → dragging toward it grows it
+    @State private var start: CGFloat?
+
+    var body: some View {
+        let horizontal = axis == .horizontal
+        Rectangle().fill(UI.border)
+            .frame(width: horizontal ? 1 : nil, height: horizontal ? nil : 1)
+            .padding(horizontal ? .horizontal : .vertical, 2)
+            .background(UI.panel)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { (horizontal ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    let begin = start ?? size
+                    start = begin
+                    let delta = horizontal ? drag.translation.width : drag.translation.height
+                    size = min(max(begin + (invert ? -delta : delta), range.lowerBound), range.upperBound)
+                }
+                .onEnded { _ in start = nil })
+    }
+}
+
+struct SearchField: View {
+    @Binding var text: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(UI.dim)
+            TextField("Search sessions", text: $text).textFieldStyle(.plain)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(UI.dim) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(UI.selected))
+        .background {
+            // ⌘K focuses search, ⎋ clears it
+            Button("") { NSApp.keyWindow?.makeFirstResponder(nil); focusSearch() }
+                .keyboardShortcut("k", modifiers: .command).opacity(0)
+        }
+        .onExitCommand { text = "" }
+    }
+
+    private func focusSearch() {
+        // The search box is the only text field in the window.
+        func find(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        if let window = NSApp.keyWindow, let field = window.contentView.flatMap(find) {
+            window.makeFirstResponder(field)
+        }
+    }
+}
+
+struct SectionHeader: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        Text(title).font(.system(size: 12)).foregroundStyle(UI.dim)
+            .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4)
+    }
+}
+
+/// A project: a folding header with its sessions under it.
+struct ProjectGroup: View {
+    @EnvironmentObject var model: DeskModel
+    let name: String
+    @State private var expanded = true
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(UI.dim).frame(width: 10)
+                Image(systemName: "folder").foregroundStyle(UI.dim)
+                Text(name).lineLimit(1)
+                Spacer(minLength: 4)
+                if model.state.projects[name]?.pinned == true {
+                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(UI.dim)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(RowButton())
+        .help(model.state.projects[name]?.cwd ?? "")
+        .contextMenu {
+            Button("New session here") { model.newSession(inProject: name) }
+            Button(model.state.projects[name]?.pinned == true ? "Unpin" : "Pin") { model.togglePin(project: name) }
+            Button("Rename…") { model.rename(project: name) }
+            Divider()
+            Button("Delete project (keeps its sessions)") { model.delete(project: name) }
+        }
+        if expanded {
+            SessionList(group: model.sessions(inProject: name), depth: 1)
+        }
+    }
+}
+
+/// Sessions of one group, each followed by its forks, nested.
+struct SessionList: View {
+    @EnvironmentObject var model: DeskModel
+    let group: [SessionInfo]
+    let depth: Int
+
+    var body: some View {
+        let ids = Set(group.map(\.id))
+        // A fork is drawn under its parent when the parent is in this group.
+        let roots = group.filter { model.state.meta($0.id).parent.map { !ids.contains($0) } ?? true }
+        ForEach(roots) { SessionTree(session: $0, group: group, depth: depth) }
+    }
+}
+
+struct SessionTree: View {
+    @EnvironmentObject var model: DeskModel
+    let session: SessionInfo
+    let group: [SessionInfo]
+    let depth: Int
+
+    var body: some View {
+        SessionRow(session: session, depth: depth)
+        ForEach(group.filter { model.state.meta($0.id).parent == session.id }) { fork in
+            SessionTree(session: fork, group: group, depth: depth + 1)
+        }
+    }
+}
+
+struct SessionRow: View {
+    @EnvironmentObject var model: DeskModel
+    let session: SessionInfo
+    let depth: Int
+
+    var body: some View {
+        let meta = model.state.meta(session.id)
+        let running = model.running[session.id]
+        let isSelected = model.selectedTab?.sessionId == session.id
+        let isOpen = model.tabs.contains { $0.sessionId == session.id }
+        Button { model.open(session) } label: {
+            HStack(spacing: 6) {
+                if meta.parent != nil {
+                    Image(systemName: "arrow.turn.down.right").font(.system(size: 9)).foregroundStyle(UI.dim)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.title(session)).lineLimit(1)
+                        .fontWeight(isOpen ? .medium : .regular)
+                    if let past = model.matchedPastTitle(session) {
+                        Text("was: \(past)").font(.system(size: 11)).foregroundStyle(UI.dim).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if meta.pinned {
+                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(UI.dim)
+                }
+                if let running {
+                    Circle().fill(running.status == "busy" ? UI.accent : Color.green.opacity(0.7))
+                        .frame(width: 6, height: 6)
+                        .help(running.kind == "interactive" ? "Open in a terminal" : "Running in the background")
+                }
+            }
+            .padding(.leading, CGFloat(depth) * 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(RowButton(selected: isSelected))
+        .help(session.cwd)
+        .contextMenu {
+            Button("Open") { model.open(session) }
+            Button("Fork") { model.fork(session) }
+            Button(meta.pinned ? "Unpin" : "Pin") { model.togglePin(session) }
+            Button("Rename…") { model.rename(session) }
+            Menu("Move to project") {
+                ForEach(model.state.projects.keys.sorted(), id: \.self) { name in
+                    Button(name) { model.move(session, to: name) }
+                }
+                Divider()
+                Button("New project…") { model.newProject(adding: session) }
+                if meta.project != nil {
+                    Button("Remove from project") { model.move(session, to: nil) }
+                }
+            }
+            if let tab = model.tabs.first(where: { $0.sessionId == session.id }) {
+                Divider()
+                Button("Close tab (keeps running)") { model.close(tab) }
+            }
+            if running?.kind == "background" {
+                Divider()
+                Button("Stop session") { model.stop(session) }
+            }
+        }
+    }
+}
+
+struct RowButton: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 6)
+                .fill(selected || configuration.isPressed ? UI.selected : .clear))
+            .contentShape(Rectangle())
+    }
+}
+
+/// VS Code-style tabs over the session.
+struct TabStrip: View {
+    @EnvironmentObject var model: DeskModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                        TabItem(tab: tab, index: index)
+                    }
+                }
+            }
+            if let tab = model.selectedTab {
+                ShellToggle(tab: tab)
+            }
+            Button { model.showRightColumn.toggle() } label: {
+                Image(systemName: "sidebar.right").font(.system(size: 13))
+                    .foregroundStyle(model.showRightColumn ? UI.text : UI.dim)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("b", modifiers: [.command, .option])
+            .help("Show or hide the right column (⌥⌘B)")
+        }
+        .frame(height: 36)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(UI.tabBar)
+        .overlay(alignment: .bottom) { Rectangle().fill(UI.border).frame(height: 1) }
+    }
+}
+
+struct ShellToggle: View {
+    @EnvironmentObject var model: DeskModel
+    @ObservedObject var tab: SessionTab
+    var body: some View {
+        Button {
+            tab.toggleShell()
+            if tab.showShell { model.showRightColumn = true }
+        } label: {
+            Image(systemName: "terminal").font(.system(size: 13))
+                .foregroundStyle(tab.showShell ? UI.accent : UI.dim)
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("\\", modifiers: .command)
+        .help("Terminal on the side (⌘\\)")
+    }
+}
+
+struct TabItem: View {
+    @EnvironmentObject var model: DeskModel
+    @ObservedObject var tab: SessionTab
+    let index: Int
+
+    var body: some View {
+        let selected = model.selectedTabId == tab.id
+        HStack(spacing: 8) {
+            Text(tab.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+            Button { model.closeAsking(tab) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(UI.dim)
+                .help("Close tab")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(selected ? Color(nsColor: Theme.background) : .clear)
+        .overlay(alignment: .top) { Rectangle().fill(selected ? UI.accent : .clear).frame(height: 2) }
+        .overlay(alignment: .trailing) { Rectangle().fill(UI.border).frame(width: 1) }
+        .foregroundStyle(selected ? UI.text : UI.dim)
+        .contentShape(Rectangle())
+        .onTapGesture { model.select(tab) }
+        .background {
+            // ⌘1…⌘9 switch tabs
+            if index < 9 {
+                Button("") { model.select(tab) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                    .opacity(0)
+            }
+        }
+    }
+}
+
+struct EmptyState: View {
+    @EnvironmentObject var model: DeskModel
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("No session open").foregroundStyle(UI.dim)
+            Button("New session") { model.newSession() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct RightPanel: View {
+    @EnvironmentObject var model: DeskModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if let tab = model.selectedTab {
+                PanelSection("Environment") {
+                    PanelLine(icon: "folder", text: tab.cwd.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                    if let branch = model.branch, !branch.isEmpty {
+                        PanelLine(icon: "arrow.triangle.branch", text: branch)
+                    }
+                    PanelLine(icon: "number", text: tab.shortId)
+                }
+                PanelSection("Context") {
+                    if let tokens = model.details?.contextTokens {
+                        PanelLine(icon: "gauge.with.dots.needle.33percent",
+                                  text: "\(tokens / 1000)k tokens" + (model.details?.model.map { " · \($0)" } ?? ""))
+                    } else {
+                        Text("—").foregroundStyle(UI.dim)
+                    }
+                }
+                PanelSection("Outputs") {
+                    let files = model.details?.editedFiles ?? []
+                    if files.isEmpty { Text("No files changed").foregroundStyle(UI.dim) }
+                    ForEach(files.reversed(), id: \.self) { path in
+                        Button { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } label: {
+                            PanelLine(icon: "chevron.left.forwardslash.chevron.right",
+                                      text: (path as NSString).lastPathComponent)
+                        }
+                        .buttonStyle(.plain)
+                        .help(path)
+                    }
+                }
+            } else {
+                Text("Open a session to see its details").foregroundStyle(UI.dim)
+            }
+            Spacer()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(UI.panel)
+    }
+}
+
+struct PanelSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(UI.dim)
+            content
+        }
+    }
+}
+
+struct PanelLine: View {
+    let icon: String
+    let text: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).foregroundStyle(UI.dim).frame(width: 16)
+            Text(text).lineLimit(1).truncationMode(.middle)
+        }
+    }
+}
