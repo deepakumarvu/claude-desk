@@ -13,11 +13,11 @@ enum Notify {
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    static func waiting(sessionId: String, title: String) {
+    static func waiting(sessionId: String, title: String, asking: Bool = false) {
         guard available, Pref.notifyWhenDone else { return }
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = "Finished — your turn"
+        content.body = asking ? "Asking for your permission" : "Finished — your turn"
         switch Pref.notificationSound {
         case "default": content.sound = .default
         case "none": content.sound = nil

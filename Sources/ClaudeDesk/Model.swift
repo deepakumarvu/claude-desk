@@ -259,6 +259,9 @@ final class DeskModel: ObservableObject {
     /// Claude is working on a turn right now (not just a job left running).
     func isWorking(_ id: String) -> Bool { running[id]?.status == "busy" && !jobRunning.contains(id) }
 
+    /// Stopped mid-turn on a permission prompt (Claude reports "waiting", not "idle").
+    func isAsking(_ id: String) -> Bool { running[id]?.status == "waiting" }
+
     private func setRunning(_ list: [RunningSession]) {
         let wasWorking = Set(running.keys.filter(isWorking))
         running = Dictionary(list.compactMap { r in r.sessionId.map { ($0, r) } }, uniquingKeysWith: { a, _ in a })
@@ -277,9 +280,10 @@ final class DeskModel: ObservableObject {
             let wasBusy = wasWorking.contains(id)
             let wroteSince = lastActivity[id].map { old in activity[id].map { $0 > old } ?? false } ?? false
             let watching = NSApp.isActive && selectedTab?.sessionId == id
-            if (wasBusy || wroteSince), !watching, !waiting.contains(id) {
+            if (wasBusy || wroteSince || isAsking(id)), !watching, !waiting.contains(id) {
                 waiting.insert(id)
-                Notify.waiting(sessionId: id, title: sessions.first { $0.id == id }.map(title) ?? "Claude session")
+                Notify.waiting(sessionId: id, title: sessions.first { $0.id == id }.map(title) ?? "Claude session",
+                               asking: isAsking(id))
             }
         }
         lastActivity = activity

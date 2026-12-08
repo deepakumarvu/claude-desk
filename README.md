@@ -44,6 +44,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent.
+- **Asking for permission:** a session stopped on a permission prompt shows a raised hand on its tab and **Allow?** in
+  the sidebar, and its notification says "Asking for your permission".
 - **Fork, rename, pin, move to project, copy a resume command, stop, delete** from the right-click menu, or the **⋯** that shows when you
   hover a session. Deleting a session with forks asks whether to delete the forks too.
 - **Right panel:**

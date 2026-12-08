@@ -445,7 +445,12 @@ struct SessionRow: View {
                         .padding(.horizontal, 5).background(Capsule().fill(UI.border))
                         .help("\(forkCount) hidden fork\(forkCount == 1 ? "" : "s")")
                 }
-                if model.waiting.contains(session.id) {
+                if model.isAsking(session.id) {
+                    Text("Allow?").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Capsule().stroke(UI.accent, lineWidth: 1))
+                        .help("Asking for your permission")
+                } else if model.waiting.contains(session.id) {
                     Text("Your turn").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.accent)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Capsule().stroke(UI.accent, lineWidth: 1))
@@ -616,6 +621,10 @@ struct TabStatus: View {
         Group {
             if model.isWorking(sessionId) {
                 Spinner().help("Working")
+            } else if model.isAsking(sessionId) {
+                Image(systemName: "hand.raised.fill").font(.system(size: 10)).foregroundStyle(UI.accent)
+                    .frame(width: 12, height: 12)
+                    .help("Asking for your permission")
             } else if model.jobRunning.contains(sessionId) {
                 JobMark(yourTurn: model.waiting.contains(sessionId))
             } else if model.waiting.contains(sessionId) {
