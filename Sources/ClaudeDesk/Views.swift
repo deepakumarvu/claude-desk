@@ -622,8 +622,8 @@ struct TabStatus: View {
             if model.isWorking(sessionId) {
                 Spinner().help("Working")
             } else if model.isAsking(sessionId) {
-                Image(systemName: "hand.raised.fill").font(.system(size: 10)).foregroundStyle(UI.accent)
-                    .frame(width: 12, height: 12)
+                Image(systemName: "hand.raised.fill").font(.system(size: 13)).foregroundStyle(UI.accent)
+                    .frame(width: 14, height: 14)
                     .help("Asking for your permission")
             } else if model.jobRunning.contains(sessionId) {
                 JobMark(yourTurn: model.waiting.contains(sessionId))
