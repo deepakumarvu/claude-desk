@@ -8,6 +8,32 @@ final class DeskTerminalView: LocalProcessTerminalView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { try? setUseMetal(true) }  // GPU drawing smooths glyphs, like Ghostty's font-thicken
+        registerForDraggedTypes([.fileURL])
+    }
+
+    // Dropping files or folders types their paths at the cursor, spaces and quotes escaped, as Ghostty does.
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                               options: [.urlReadingFileURLsOnly: true]) as? [URL],
+              !urls.isEmpty else { return false }
+        let text = urls.map { Self.escaped($0.path) }.joined(separator: " ") + " "
+        send(data: ArraySlice(Array(text.utf8)))
+        window?.makeFirstResponder(self)
+        return true
+    }
+
+    static func escaped(_ path: String) -> String {
+        var out = ""
+        for ch in path {
+            if " \\'\"()[]{}&;!$`*?<>|#~".contains(ch) { out.append("\\") }
+            out.append(ch)
+        }
+        return out
     }
 
     /// Makes Claude redraw the whole screen: shrink the window size by one row, then put it back.
