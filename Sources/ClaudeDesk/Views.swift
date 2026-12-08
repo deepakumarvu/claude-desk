@@ -281,19 +281,19 @@ struct SearchField: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(UI.selected))
         .background {
             // ⌘K focuses search, ⎋ clears it
-            Button("") { NSApp.keyWindow?.makeFirstResponder(nil); focusSearch() }
+            Button("") { NSApp.keyWindow?.makeFirstResponder(nil); SearchField.focus() }
                 .keyboardShortcut("k", modifiers: .command).opacity(0)
         }
         .onExitCommand { text = "" }
     }
 
-    private func focusSearch() {
-        // The search box is the only text field in the window.
+    static func focus() {
+        // The search box is the only text field in the window (the ⌘P box is closed when this runs).
         func find(_ view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.isEditable { return field }
             return view.subviews.lazy.compactMap(find).first
         }
-        if let window = NSApp.keyWindow, let field = window.contentView.flatMap(find) {
+        if let window = NSApp.keyWindow ?? NSApp.windows.first, let field = window.contentView.flatMap(find) {
             window.makeFirstResponder(field)
         }
     }

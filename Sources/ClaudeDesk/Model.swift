@@ -56,8 +56,14 @@ final class DeskModel: ObservableObject {
                 }
             }
         }
+        // Check every 4 s while the app is in front, every 16 s behind other apps. "Your turn" still
+        // works in the background: a finished turn is caught from the transcript's new messages.
+        var ticks = 0
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
-            Task { @MainActor in self.refresh() }
+            Task { @MainActor in
+                ticks += 1
+                if NSApp.isActive || ticks % 4 == 0 { self.refresh() }
+            }
         }
         // A click anywhere inside a terminal (including SwiftTerm's inner views) gives it the keyboard.
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
@@ -89,7 +95,7 @@ final class DeskModel: ObservableObject {
 
     /// Reopen last time's tabs: attach to sessions still running, resume the others in the background.
     private func restore(_ workspace: Workspace) {
-        guard !workspace.openTabs.isEmpty else { restoring = false; return }
+        guard !workspace.openTabs.isEmpty else { restoring = false; focusAtLaunch(); return }
         Task.detached {
             let all = Claude.allSessions()
             let running = Claude.running()
@@ -109,6 +115,19 @@ final class DeskModel: ObservableObject {
                 // `--shell` / `--quick-open` open the side terminal / ⌘P box at launch (for checking the layout).
                 if CommandLine.arguments.contains("--shell") { self.selectedTab?.toggleShell() }
                 if CommandLine.arguments.contains("--quick-open") { self.quickOpen = true }
+                self.focusAtLaunch()
+            }
+        }
+    }
+
+    /// At launch the keyboard goes to the open session, or to the sidebar search when no tab is open.
+    private func focusAtLaunch() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard !self.quickOpen else { return }
+            if let tab = self.selectedTab, !tab.ended {
+                tab.terminal.window?.makeFirstResponder(tab.terminal)
+            } else {
+                SearchField.focus()
             }
         }
     }
@@ -147,6 +166,9 @@ final class DeskModel: ObservableObject {
                 let all = self.sessions
                 Task.detached(priority: .background) {
                     let past = Dictionary(all.map { ($0.id, Claude.pastTitles($0)) }, uniquingKeysWith: { a, _ in a })
+                    // The first pass reads every transcript once; give the memory it freed back to macOS
+                    // (the allocator otherwise keeps a few hundred MB around). Later passes read almost nothing.
+                    malloc_zone_pressure_relief(nil, 0)
                     await MainActor.run { self.pastTitles = past }
                 }
                 // Tabs follow renames made inside the session (/rename) or by Claude.

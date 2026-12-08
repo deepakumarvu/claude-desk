@@ -103,7 +103,7 @@ enum Claude {
         if let hit, hit.0 == modified { return hit.1 }
         var info: SessionInfo?
         if let head = readHead(file), head.entrypoint == "cli" {
-            let title = titleFromEnd(file) ?? readTitles(file).current ?? "Untitled"
+            let title = titleFromEnd(file) ?? titles(file).current ?? "Untitled"
             info = SessionInfo(id: file.deletingPathExtension().lastPathComponent, title: title,
                                cwd: head.cwd, modified: lastMessageTime(file) ?? modified, file: file,
                                renamedAt: lastRename(file))
@@ -114,62 +114,71 @@ enum Claude {
         return info
     }
 
-    nonisolated(unsafe) private static var detailsCache: [String: (Date, SessionDetails)] = [:]
-
-    /// Reads the whole transcript (files and pages from early in a long session count too); cached until it changes.
-    static func details(of file: URL) -> SessionDetails {
-        let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-        cacheLock.lock()
-        let hit = detailsCache[file.path]
-        cacheLock.unlock()
-        if let hit, hit.0 == modified { return hit.1 }
-        let details = readDetails(file)
-        cacheLock.lock()
-        detailsCache[file.path] = (modified, details)
-        cacheLock.unlock()
-        return details
-    }
-
-    private static func readDetails(_ file: URL) -> SessionDetails {
+    /// What has been read of one transcript so far. Transcripts only grow, so each check reads just the
+    /// lines added since the last one (re-reading whole files of tens of MB every few seconds kept the app busy).
+    private final class DetailsReader {
+        var offset: UInt64 = 0
         var details = SessionDetails()
         var seen = Set<String>()
-        var publishCalls = Set<String>()        // tool_use ids of artifact publishes
-        var artifacts: [String: Artifact] = [:] // by slug; the latest title wins
+        var publishCalls = Set<String>()         // tool_use ids of artifact publishes
+        var artifacts: [String: Artifact] = [:]  // by slug; the latest title wins
         var order: [String] = []
-        let data = (try? Data(contentsOf: file, options: .alwaysMapped)) ?? Data()
-        for record in records(data) {
-            guard let message = record["message"] as? [String: Any] else { continue }
-            if record["type"] as? String == "assistant", message["model"] as? String != "<synthetic>",
-               let usage = message["usage"] as? [String: Any] {
-                details.model = message["model"] as? String
-                details.contextTokens = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
-                    .compactMap { usage[$0] as? Int }.reduce(0, +)
-            }
-            for item in message["content"] as? [[String: Any]] ?? [] {
-                let name = item["name"] as? String ?? ""
-                if item["type"] as? String == "tool_use", name.hasPrefix("mcp__claude-artifacts__"),
-                   ["publish_version", "publish_files", "edit_version"].contains(where: name.hasSuffix),
-                   let id = item["id"] as? String {
-                    publishCalls.insert(id)
+
+        func read(_ lines: [Data]) {
+            // One line at a time, each in its own pool: parsed JSON is freed as we go instead of
+            // piling up for a whole transcript.
+            for line in lines { autoreleasepool {
+                guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                      let message = record["message"] as? [String: Any] else { return }
+                if record["type"] as? String == "assistant", message["model"] as? String != "<synthetic>",
+                   let usage = message["usage"] as? [String: Any] {
+                    details.model = message["model"] as? String
+                    details.contextTokens = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
+                        .compactMap { usage[$0] as? Int }.reduce(0, +)
                 }
-                if item["type"] as? String == "tool_result", let id = item["tool_use_id"] as? String,
-                   publishCalls.contains(id), let page = publishedPage(item["content"]) {
-                    if artifacts[page.slug] == nil { order.append(page.slug) }
-                    artifacts[page.slug] = page
+                for item in message["content"] as? [[String: Any]] ?? [] {
+                    let name = item["name"] as? String ?? ""
+                    if item["type"] as? String == "tool_use", name.hasPrefix("mcp__claude-artifacts__"),
+                       ["publish_version", "publish_files", "edit_version"].contains(where: name.hasSuffix),
+                       let id = item["id"] as? String {
+                        publishCalls.insert(id)
+                    }
+                    if item["type"] as? String == "tool_result", let id = item["tool_use_id"] as? String,
+                       publishCalls.contains(id), let page = Claude.publishedPage(item["content"]) {
+                        if artifacts[page.slug] == nil { order.append(page.slug) }
+                        artifacts[page.slug] = page
+                    }
+                    guard item["type"] as? String == "tool_use",
+                          ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(name),
+                          let path = (item["input"] as? [String: Any])?["file_path"] as? String,
+                          seen.insert(path).inserted else { continue }
+                    details.editedFiles.append(path)
                 }
-                guard item["type"] as? String == "tool_use",
-                      ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(name),
-                      let path = (item["input"] as? [String: Any])?["file_path"] as? String,
-                      seen.insert(path).inserted else { continue }
-                details.editedFiles.append(path)
-            }
+            } }
+            details.artifacts = order.compactMap { artifacts[$0] }
         }
-        details.artifacts = order.compactMap { artifacts[$0] }
-        return details
+    }
+
+    nonisolated(unsafe) private static var detailsReaders: [String: DetailsReader] = [:]
+
+    /// Model, context, changed files and published pages, from the whole transcript (read once, then
+    /// only what was added).
+    static func details(of file: URL) -> SessionDetails {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        var reader = detailsReaders[file.path] ?? DetailsReader()
+        guard let added = newLines(file, from: reader.offset) ?? {
+            reader = DetailsReader()             // the file was replaced: start over
+            return newLines(file, from: 0)
+        }() else { return reader.details }
+        reader.read(added.lines)
+        reader.offset = added.end
+        detailsReaders[file.path] = reader
+        return reader.details
     }
 
     /// A publish result is JSON text with slug, title and url.
-    private static func publishedPage(_ content: Any?) -> Artifact? {
+    fileprivate static func publishedPage(_ content: Any?) -> Artifact? {
         let texts: [String]
         if let text = content as? String { texts = [text] }
         else { texts = (content as? [[String: Any]] ?? []).compactMap { $0["text"] as? String } }
@@ -206,22 +215,75 @@ enum Claude {
         return nil
     }
 
-    nonisolated(unsafe) private static var pastCache: [String: (Date, [String])] = [:]
+    /// Every title a transcript has had, read the same way: only lines added since the last check.
+    private final class TitlesReader {
+        var offset: UInt64 = 0
+        var custom: String?, ai: String?
+        var all: [String] = []              // oldest first; the current one is last
+        var current: String? { custom ?? ai }  // a custom title (/rename) wins over AI titles
+    }
+
+    nonisolated(unsafe) private static var titlesReaders: [String: TitlesReader] = [:]
+
+    private static func titles(_ file: URL) -> TitlesReader {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        var reader = titlesReaders[file.path] ?? TitlesReader()
+        guard let added = newText(file, from: reader.offset) ?? {
+            reader = TitlesReader()
+            return newText(file, from: 0)
+        }() else { return reader }
+        // Jump from one title marker to the next instead of splitting the whole file into lines:
+        // titles are a handful of lines in files of tens of MB.
+        let marker = Data("-title\"".utf8), newline = UInt8(ascii: "\n")
+        var lines: [Data] = []
+        var from = added.text.startIndex
+        while let hit = added.text.range(of: marker, in: from..<added.text.endIndex) {
+            let start = added.text[..<hit.lowerBound].lastIndex(of: newline).map { $0 + 1 } ?? added.text.startIndex
+            let end = added.text[hit.upperBound...].firstIndex(of: newline) ?? added.text.endIndex
+            lines.append(added.text[start..<end])
+            from = end
+        }
+        for line in lines {
+            guard let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            let title: String?
+            switch record["type"] as? String {
+            case "custom-title": title = record["customTitle"] as? String; reader.custom = title ?? reader.custom
+            case "ai-title": title = record["aiTitle"] as? String; reader.ai = title ?? reader.ai
+            default: title = nil
+            }
+            if let title, reader.all.last != title { reader.all.append(title) }
+        }
+        reader.offset = added.end
+        titlesReaders[file.path] = reader
+        return reader
+    }
 
     /// Names Claude gave the session before its current one (it renames when the topic changes).
-    /// Reads the whole file, so it's cached until the file changes.
     static func pastTitles(_ session: SessionInfo) -> [String] {
-        let modified = (try? session.file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-        cacheLock.lock()
-        let hit = pastCache[session.file.path]
-        cacheLock.unlock()
-        if let hit, hit.0 == modified { return hit.1 }
-        let titles = readTitles(session.file)
-        let past = Array(Set(titles.all.filter { $0 != titles.current }))
-        cacheLock.lock()
-        pastCache[session.file.path] = (modified, past)
-        cacheLock.unlock()
-        return past
+        let reader = titles(session.file)
+        return Array(Set(reader.all.filter { $0 != reader.current }))
+    }
+
+    /// Complete lines added to a file since `offset`, and the offset after the last of them.
+    /// nil when the file is now shorter than `offset` (it was replaced).
+    private static func newLines(_ file: URL, from offset: UInt64) -> (lines: [Data], end: UInt64)? {
+        newText(file, from: offset).map { ($0.text.split(separator: UInt8(ascii: "\n")), $0.end) }
+    }
+
+    /// The same, as one slice of the mapped file.
+    private static func newText(_ file: URL, from offset: UInt64) -> (text: Data, end: UInt64)? {
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(UInt64.init) ?? 0
+        if size < offset { return nil }
+        if size == offset { return (Data(), offset) }
+        // Mapped, not loaded: the first read of a big transcript must not pull it all into memory.
+        // The lines are slices of the mapping, not copies.
+        guard let data = try? Data(contentsOf: file, options: .alwaysMapped) else { return (Data(), offset) }
+        let added = data[(data.startIndex + Int(offset))...]
+        // A line still being written has no newline yet: leave it for the next check.
+        guard let last = added.lastIndex(of: UInt8(ascii: "\n")) else { return (Data(), offset) }
+        let complete = added[added.startIndex...last]
+        return (complete, offset + UInt64(complete.count))
     }
 
     /// Current title from the last 512 KB, when it has one (custom title wins over AI title).
@@ -235,25 +297,6 @@ enum Claude {
             }
         }
         return custom ?? ai
-    }
-
-    /// Every title the session has had, oldest first; the current one is last. A custom title
-    /// (/rename) wins over AI titles. Reads only the lines that hold titles.
-    private static func readTitles(_ file: URL) -> (current: String?, all: [String]) {
-        guard let data = try? Data(contentsOf: file, options: .alwaysMapped) else { return (nil, []) }
-        let marker = Data("-title\"".utf8)
-        var custom: String?, ai: String?, all: [String] = []
-        for line in data.split(separator: UInt8(ascii: "\n")) where line.range(of: marker) != nil {
-            guard let record = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
-            let title: String?
-            switch record["type"] as? String {
-            case "custom-title": title = record["customTitle"] as? String; custom = title ?? custom
-            case "ai-title": title = record["aiTitle"] as? String; ai = title ?? ai
-            default: title = nil
-            }
-            if let title, all.last != title { all.append(title) }
-        }
-        return (custom ?? ai, all)
     }
 
     /// Time of the last record that has one (messages). Closing or stopping a session appends
