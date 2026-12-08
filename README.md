@@ -104,6 +104,8 @@ with a lasting certificate it asks once instead of after every build.
 - **Sessions:** read from Claude Code's own files in `~/.claude/projects/`, and from `claude agents --json`.
 - **Claude Desk's own data** (projects, pins, fork links, names, the window layout): in
   `~/.claude/claude-desk-state.json`.
+- Only one copy of the app runs at a time; opening a second brings the first forward.
+- If the state file can't be read, it's kept as `claude-desk-state.broken-<time>.json` and the app starts fresh.
 - Nothing is sent anywhere.
 
 ## License

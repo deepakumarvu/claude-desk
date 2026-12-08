@@ -1,6 +1,6 @@
 // What Claude Desk adds on top of Claude Code's sessions: named projects, pins, fork links and
 // custom names. Saved in ~/.claude/claude-desk-state.json.
-import Foundation
+import AppKit
 
 struct Project: Codable, Hashable {
     var cwd: String
@@ -36,9 +36,25 @@ struct DeskState: Codable {
     static let file = ProcessInfo.processInfo.environment["CLAUDE_DESK_STATE"].map(URL.init(fileURLWithPath:))
         ?? Claude.home.appendingPathComponent(".claude/claude-desk-state.json")
 
-    static func load() -> DeskState {
-        guard let data = try? Data(contentsOf: file) else { return DeskState() }
-        return (try? JSONDecoder().decode(DeskState.self, from: data)) ?? DeskState()
+    /// Set when the file was there but couldn't be read; the app shows it once.
+    nonisolated(unsafe) static var loadProblem: String?
+
+    /// A file that exists but can't be read is moved aside, not overwritten by the next save,
+    /// so projects and pins can still be recovered from it.
+    static func load(from url: URL = file) -> DeskState {
+        guard FileManager.default.fileExists(atPath: url.path) else { return DeskState() }
+        if let data = try? Data(contentsOf: url), let state = try? JSONDecoder().decode(DeskState.self, from: data) {
+            return state
+        }
+        let stampFormat = DateFormatter()
+        stampFormat.dateFormat = "yyyyMMdd-HHmmss"   // local time
+        let stamp = stampFormat.string(from: Date())
+        let aside = url.deletingLastPathComponent()
+            .appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".broken-\(stamp).json")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        loadProblem = "Couldn't read the saved projects and pins. The file was kept as \(aside.lastPathComponent)."
+        NSLog("%@", loadProblem!)
+        return DeskState()
     }
 
     func save() {
@@ -48,6 +64,19 @@ struct DeskState: Codable {
     }
 
     func meta(_ id: String) -> SessionMeta { sessions[id] ?? SessionMeta() }
+
+    /// One copy of the app at a time: two would each save their own copy of this file over the other's.
+    /// The lock sits next to the state file and is let go when the process ends, crash included.
+    static func claimOrQuit() {
+        let fd = open(file.path + ".lock", O_CREAT | O_RDWR, 0o644)
+        if fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 { return }   // kept open for the life of the process
+        // Another copy holds it: bring that one forward and leave.
+        let me = ProcessInfo.processInfo.processIdentifier
+        NSWorkspace.shared.runningApplications
+            .first { $0.processIdentifier != me && $0.executableURL?.lastPathComponent == "ClaudeDesk" }?
+            .activate()
+        exit(0)
+    }
 
     /// A fork belongs to its parent's project.
     func project(of id: String) -> String? {

@@ -9,6 +9,8 @@ struct ClaudeDeskApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var model = DeskModel()
 
+    init() { DeskState.claimOrQuit() }
+
     var body: some Scene {
         WindowGroup("Claude Desk") {
             ContentView()

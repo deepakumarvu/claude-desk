@@ -36,6 +36,7 @@ final class DeskModel: ObservableObject {
     init() {
         refresh()
         DeskModel.shared = self
+        message = DeskState.loadProblem
         // `ClaudeDesk --open <session id>` opens that session on launch; `--search <words>` fills the search box.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }

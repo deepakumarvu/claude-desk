@@ -152,3 +152,28 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskTerminalView.escaped("/plain/path") == "/plain/path")
     }
 }
+
+@Suite struct StateFileTests {
+    @Test func unreadableFileIsKeptAsideNotLost() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("state.json")
+        try Data(#"{"projects": {broken"#.utf8).write(to: file)
+
+        let state = DeskState.load(from: file)
+
+        #expect(state.projects.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let kept = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("state.broken-") }
+        #expect(kept.count == 1)
+        #expect(try String(contentsOf: dir.appendingPathComponent(kept[0]), encoding: .utf8) == #"{"projects": {broken"#)
+    }
+
+    @Test func missingFileStartsEmptyWithoutComplaint() {
+        DeskState.loadProblem = nil
+        let state = DeskState.load(from: URL(fileURLWithPath: "/nonexistent/claude-desk-state.json"))
+        #expect(state.projects.isEmpty)
+        #expect(DeskState.loadProblem == nil)
+    }
+}
