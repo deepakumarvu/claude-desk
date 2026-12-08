@@ -17,6 +17,7 @@ final class DeskModel: ObservableObject {
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
     @Published var showRightColumn = true { didSet { saveWorkspace() } }
+    @Published var showSidebar = true { didSet { saveWorkspace() } }
     @Published var previewPath: String?
     /// The preview shows the file's git changes instead of the file.
     @Published var previewDiff = false
@@ -52,6 +53,7 @@ final class DeskModel: ObservableObject {
         rightWidth = workspace.rightWidth
         shellHeight = workspace.shellHeight
         showRightColumn = workspace.showRightColumn
+        showSidebar = workspace.showSidebar ?? true
         restore(workspace)
         if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
             let id = args[i + 1]
@@ -144,7 +146,8 @@ final class DeskModel: ObservableObject {
     func saveWorkspace() {
         guard !restoring else { return }
         state.workspace = Workspace(openTabs: tabs.map(\.sessionId), selected: selectedTab?.sessionId,
-                                    rightWidth: rightWidth, shellHeight: shellHeight, showRightColumn: showRightColumn)
+                                    rightWidth: rightWidth, shellHeight: shellHeight, showRightColumn: showRightColumn,
+                                    showSidebar: showSidebar ? nil : false)
         state.save()
     }
 

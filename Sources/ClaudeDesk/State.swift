@@ -24,6 +24,7 @@ struct Workspace: Codable {
     var rightWidth: Double = 340
     var shellHeight: Double = 380
     var showRightColumn = true
+    var showSidebar: Bool?           // missing = shown (older files don't have it)
 }
 
 struct DeskState: Codable {

@@ -91,6 +91,7 @@ with a lasting certificate it asks once instead of after every build.
 | ⌘1 … ⌘9 | Go to tab 1–9 |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |
 | ⌘\\ | Show or hide the side terminal |
+| ⌘B | Show or hide the sessions list |
 | ⌥⌘B | Show or hide the right panel |
 | ⌘, | Settings |
 

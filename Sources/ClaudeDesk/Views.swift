@@ -18,8 +18,10 @@ struct ContentView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Sidebar().frame(width: 250)
-            Divider().overlay(UI.border)
+            if model.showSidebar {
+                Sidebar().frame(width: 250)
+                Divider().overlay(UI.border)
+            }
             // Drag the dividers to resize the session, the side terminal and the details.
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
@@ -531,6 +533,17 @@ struct TabStrip: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            Button { model.showSidebar.toggle() } label: {
+                Image(systemName: "sidebar.left").font(.system(size: 13))
+                    .foregroundStyle(model.showSidebar ? UI.text : UI.dim)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("b", modifiers: .command)
+            .help("Show or hide the sessions list (⌘B)")
+            // With the list hidden, the window's close/minimize/zoom buttons sit over the tab bar.
+            .padding(.leading, model.showSidebar ? 0 : 70)
             // No scrolling: tabs share the width and shrink when there are many, like VS Code.
             HStack(spacing: 0) {
                 ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
