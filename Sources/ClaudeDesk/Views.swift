@@ -46,6 +46,14 @@ struct ContentView: View {
         .background(Color(nsColor: Theme.background))
         .foregroundStyle(UI.text)
         .font(.system(size: 13))
+        .overlay(alignment: .top) {
+            if model.quickOpen {
+                ZStack(alignment: .top) {
+                    Color.black.opacity(0.25).onTapGesture { model.quickOpen = false }
+                    QuickOpen().padding(.top, 70)
+                }
+            }
+        }
     }
 }
 
@@ -382,10 +390,15 @@ struct SessionRow: View {
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Capsule().stroke(UI.accent, lineWidth: 1))
                         .help("Finished and waiting for you")
+                } else if let running, running.kind == "interactive" {
+                    // Open in a plain terminal (e.g. Ghostty): Claude Desk can't attach to it.
+                    Image(systemName: "terminal").font(.system(size: 10))
+                        .foregroundStyle(running.status == "busy" ? UI.accent : UI.dim)
+                        .help("Open in another terminal (pid \(running.pid ?? 0)) — close it there to open it here")
                 } else if let running {
                     Circle().fill(running.status == "busy" ? UI.accent : Color.green.opacity(0.7))
                         .frame(width: 6, height: 6)
-                        .help(running.kind == "interactive" ? "Open in a terminal" : "Running in the background")
+                        .help("Running in the background")
                 }
             }
             .padding(.leading, CGFloat(depth) * 14)

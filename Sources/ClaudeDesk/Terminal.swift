@@ -10,6 +10,18 @@ final class DeskTerminalView: LocalProcessTerminalView {
         if window != nil { try? setUseMetal(true) }  // GPU drawing smooths glyphs, like Ghostty's font-thicken
     }
 
+    /// Makes Claude redraw the whole screen: shrink the window size by one row, then put it back.
+    /// Each change sends SIGWINCH, and Claude repaints everything (including the input box) for the real size.
+    func redraw() {
+        guard let fd = process?.childfd, fd >= 0 else { return }
+        var size = winsize()
+        guard ioctl(fd, TIOCGWINSZ, &size) == 0, size.ws_row > 2 else { return }
+        var smaller = size
+        smaller.ws_row -= 1
+        _ = ioctl(fd, TIOCSWINSZ, &smaller)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { _ = ioctl(fd, TIOCSWINSZ, &size) }
+    }
+
     // A click must give the terminal the keyboard; SwiftTerm doesn't take it itself.
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
@@ -100,7 +112,7 @@ struct TerminalHost: NSViewRepresentable {
     let view: DeskTerminalView
 
     func makeNSView(context: Context) -> NSView {
-        let container = NSView()
+        let container = TerminalContainer()
         install(in: container)
         return container
     }
@@ -111,9 +123,21 @@ struct TerminalHost: NSViewRepresentable {
 
     private func install(in container: NSView) {
         container.subviews.forEach { $0.removeFromSuperview() }
-        view.frame = container.bounds
-        view.autoresizingMask = [.width, .height]
         container.addSubview(view)
+        container.needsLayout = true
         DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        // Once it has its real size, have Claude repaint: a tab switched to (or a fresh attach) can
+        // otherwise keep a screen drawn for another size, with the input box missing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { view.redraw() }
+    }
+}
+
+/// Sizes the terminal to fill it, but never to a near-zero size (a view being swapped out briefly
+/// has no room), which would make Claude draw a tiny screen.
+final class TerminalContainer: NSView {
+    override func layout() {
+        super.layout()
+        guard bounds.width > 60, bounds.height > 60, let view = subviews.first, view.frame != bounds else { return }
+        view.frame = bounds
     }
 }

@@ -13,6 +13,7 @@ final class DeskModel: ObservableObject {
     @Published var branch: String?
     @Published var message: String?
     @Published var search = ""
+    @Published var quickOpen = false
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
     @Published var showRightColumn = true { didSet { saveWorkspace() } }
@@ -105,8 +106,9 @@ final class DeskModel: ObservableObject {
                 }
                 self.restoring = false
                 self.selectedTabId = self.tabs.first { $0.sessionId == workspace.selected }?.id ?? self.tabs.first?.id
-                // `--shell` opens the side terminal of the selected tab (for checking the layout).
+                // `--shell` / `--quick-open` open the side terminal / ⌘P box at launch (for checking the layout).
                 if CommandLine.arguments.contains("--shell") { self.selectedTab?.toggleShell() }
+                if CommandLine.arguments.contains("--quick-open") { self.quickOpen = true }
             }
         }
     }
@@ -160,18 +162,29 @@ final class DeskModel: ObservableObject {
         }
     }
 
+    /// Last message time per session at the previous check, to catch turns shorter than one check.
+    private var lastActivity: [String: Date] = [:]
+
     private func setRunning(_ list: [RunningSession]) {
         let before = running
         running = Dictionary(list.compactMap { r in r.sessionId.map { ($0, r) } }, uniquingKeysWith: { a, _ in a })
+        let activity = Dictionary(sessions.map { ($0.id, $0.modified) }, uniquingKeysWith: { a, _ in a })
         for (id, now) in running where now.kind == "background" {
             if now.status == "busy" {
                 waiting.remove(id)
-            } else if before[id]?.status == "busy", !(NSApp.isActive && selectedTab?.sessionId == id) {
-                // Busy → idle: the turn ended (or it needs a permission answer) and you weren't watching.
+                continue
+            }
+            // The turn ended since the last check: it was busy then, or (a turn shorter than one check)
+            // it was idle both times but wrote new messages in between.
+            let wasBusy = before[id]?.status == "busy"
+            let wroteSince = lastActivity[id].map { old in activity[id].map { $0 > old } ?? false } ?? false
+            let watching = NSApp.isActive && selectedTab?.sessionId == id
+            if (wasBusy || wroteSince), !watching, !waiting.contains(id) {
                 waiting.insert(id)
                 Notify.waiting(sessionId: id, title: sessions.first { $0.id == id }.map(title) ?? "Claude session")
             }
         }
+        lastActivity = activity
         waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
     }
 
@@ -268,8 +281,10 @@ final class DeskModel: ObservableObject {
         return (pastTitles[session.id] ?? []).first { past in words.allSatisfy { past.lowercased().contains($0) } }
     }
 
-    var searchResults: [SessionInfo] {
-        let words = search.lowercased().split(separator: " ").map(String.init)
+    var searchResults: [SessionInfo] { sessions(matching: search) }
+
+    func sessions(matching query: String) -> [SessionInfo] {
+        let words = query.lowercased().split(separator: " ").map(String.init)
         return sessions.filter { session in
             let text = ([title(session), session.title, session.cwd, session.id, state.project(of: session.id) ?? ""]
                         + (pastTitles[session.id] ?? [])).joined(separator: " ").lowercased()
