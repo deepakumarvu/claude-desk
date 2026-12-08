@@ -542,8 +542,6 @@ struct TabStrip: View {
             .buttonStyle(.plain)
             .keyboardShortcut("b", modifiers: .command)
             .help("Show or hide the sessions list (⌘B)")
-            // With the list hidden, the window's close/minimize/zoom buttons sit over the tab bar.
-            .padding(.leading, model.showSidebar ? 0 : 70)
             // No scrolling: tabs share the width and shrink when there are many, like VS Code.
             HStack(spacing: 0) {
                 ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
