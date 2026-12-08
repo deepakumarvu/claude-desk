@@ -4,9 +4,9 @@ import SwiftUI
 
 @MainActor
 final class DeskModel: ObservableObject {
-    @Published var sessions: [SessionInfo] = []
+    @Published var sessions: [SessionInfo] = [] { didSet { roots = nil } }
     @Published var running: [String: RunningSession] = [:]   // by session id
-    @Published var state = DeskState.load()
+    @Published var state = DeskState.load() { didSet { roots = nil } }
     @Published var tabs: [SessionTab] = [] { didSet { saveWorkspace() } }
     @Published var selectedTabId: UUID? { didSet { saveWorkspace() } }
     @Published var details: SessionDetails?
@@ -146,6 +146,7 @@ final class DeskModel: ObservableObject {
         refreshing = true
         let detailsFile = selectedTab.flatMap { tab in sessions.first { $0.id == tab.sessionId }?.file }
         let cwd = selectedTab?.cwd
+        let forTab = selectedTabId
         Task.detached {
             let sessions = Claude.allSessions()
             let running = Claude.running()
@@ -178,8 +179,12 @@ final class DeskModel: ObservableObject {
                         tab.title = self.title(session)
                     }
                 }
-                self.details = details
-                self.branch = branch?.trimmingCharacters(in: .whitespacesAndNewlines)
+                // A tab switch during this refresh has already shown the new tab's details: don't
+                // put the old tab's back.
+                if self.selectedTabId == forTab {
+                    self.details = details
+                    self.branch = branch?.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
             }
         }
     }
@@ -256,15 +261,25 @@ final class DeskModel: ObservableObject {
 
     /// The topmost listed ancestor. A session and its forks are one family and sit together:
     /// if any of them runs, the whole family shows under Live.
+    /// Worked out once per change to the session list or fork links; the sidebar asks for every row
+    /// on every redraw (rebuilding it each time made switching tabs take ~180 ms).
     func root(of id: String) -> String {
-        let ids = Set(sessions.map(\.id))
-        var current = id, steps = 0
-        while let parent = state.meta(current).parent, ids.contains(parent), steps < 50 {
-            current = parent
-            steps += 1
+        if roots == nil {
+            let ids = Set(sessions.map(\.id))
+            var map: [String: String] = [:]
+            for session in sessions {
+                var current = session.id, steps = 0
+                while let parent = state.meta(current).parent, ids.contains(parent), steps < 50 {
+                    current = parent
+                    steps += 1
+                }
+                map[session.id] = current
+            }
+            roots = map
         }
-        return current
+        return roots?[id] ?? id
     }
+    private var roots: [String: String]?
 
     private func isPinned(_ session: SessionInfo) -> Bool {
         state.meta(session.id).pinned || state.meta(root(of: session.id)).pinned
@@ -328,7 +343,20 @@ final class DeskModel: ObservableObject {
         previewPath = nil
         seen(tab.sessionId)
         selectedTabId = tab.id
-        details = nil
+        // The new tab's details straight away, on their own: the full refresh waits on `claude agents`
+        // and is skipped when one is already running, which left the panel blank for up to 4 s.
+        let file = sessions.first { $0.id == tab.sessionId }?.file
+        let cwd = tab.cwd, id = tab.id
+        if file == nil { details = nil }
+        Task.detached {
+            let details = file.map(Claude.details(of:))
+            let branch = Claude.shell("git branch --show-current 2>/dev/null", in: cwd)
+            await MainActor.run {
+                guard self.selectedTabId == id else { return }   // switched again meanwhile
+                self.details = details
+                self.branch = branch.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
         refresh()
     }
 
