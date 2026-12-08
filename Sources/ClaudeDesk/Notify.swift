@@ -14,11 +14,11 @@ enum Notify {
     }
 
     static func waiting(sessionId: String, title: String, asking: Bool = false) {
-        guard available, Pref.notifyWhenDone else { return }
+        guard available, asking ? Pref.notifyWhenAsking : Pref.notifyWhenDone else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = asking ? "Asking for your permission" : "Finished — your turn"
-        switch Pref.notificationSound {
+        switch asking ? Pref.askingSound : Pref.notificationSound {
         case "default": content.sound = .default
         case "none": content.sound = nil
         case let name: content.sound = UNNotificationSound(named: UNNotificationSoundName("\(name).aiff"))

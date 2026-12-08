@@ -7,6 +7,8 @@ enum Pref {
     static let notify = "notifyWhenDone"          // Bool, default on
     static let startFolder = "defaultFolder"      // folder new sessions start in
     static let sound = "notificationSound"        // "default", "none", or a Mac alert sound name (Glass, Ping…)
+    static let notifyAsk = "notifyWhenAsking"     // Bool, default on: a session stopped on a permission prompt
+    static let askSound = "askingSound"           // as `sound`, for those
 
     /// The Mac alert sounds; make-app.sh copies them into the app, where notifications can use them.
     static let sounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop",
@@ -14,6 +16,8 @@ enum Pref {
     static var notificationSound: String { UserDefaults.standard.string(forKey: sound) ?? "default" }
 
     static var notifyWhenDone: Bool { UserDefaults.standard.object(forKey: notify) as? Bool ?? true }
+    static var notifyWhenAsking: Bool { UserDefaults.standard.object(forKey: notifyAsk) as? Bool ?? true }
+    static var askingSound: String { UserDefaults.standard.string(forKey: askSound) ?? "default" }
     static var newSessionFolder: String { UserDefaults.standard.string(forKey: startFolder) ?? Claude.devFolder }
 }
 
@@ -22,6 +26,8 @@ struct SettingsView: View {
     @AppStorage(Pref.notify) private var notify = true
     @AppStorage(Pref.startFolder) private var folder = Claude.devFolder
     @AppStorage(Pref.sound) private var sound = "default"
+    @AppStorage(Pref.notifyAsk) private var notifyAsk = true
+    @AppStorage(Pref.askSound) private var askSound = "default"
     /// Kept by macOS (System Settings ▸ General ▸ Login Items), not by the app.
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -41,6 +47,15 @@ struct SettingsView: View {
             }
             .disabled(!notify)
             .onChange(of: sound) { NSSound(named: NSSound.Name(sound))?.play() }   // hear it as you pick
+            Toggle("Notify when a background session asks for permission", isOn: $notifyAsk)
+            Picker("Permission sound", selection: $askSound) {
+                Text("macOS default").tag("default")
+                Text("None").tag("none")
+                Divider()
+                ForEach(Pref.sounds, id: \.self) { Text($0).tag($0) }
+            }
+            .disabled(!notifyAsk)
+            .onChange(of: askSound) { NSSound(named: NSSound.Name(askSound))?.play() }
             Toggle("Open at login", isOn: $openAtLogin)
                 .disabled(!Notify.available)   // only the installed app, not a bare build
                 .onChange(of: openAtLogin) {

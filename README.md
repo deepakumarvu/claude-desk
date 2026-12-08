@@ -104,6 +104,8 @@ with a lasting certificate it asks once instead of after every build.
 - **Closing a tab:** ask each time, keep the session running, or stop it.
 - **Notify when a background session finishes:** on or off.
 - **Notification sound:** macOS default, none, or one of the Mac alert sounds (Glass, Ping, Hero…).
+- **Notify when a background session asks for permission** and **Permission sound:** the same, set apart, so a
+  permission prompt can sound different from a finished turn (or be turned off on its own).
 - **New sessions start in:** the default folder (a project's own folder wins).
 - **Open at login:** starts Claude Desk when you log in (listed under System Settings ▸ General ▸ Login Items).
 
