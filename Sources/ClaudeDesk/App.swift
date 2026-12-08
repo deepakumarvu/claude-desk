@@ -14,6 +14,13 @@ struct ClaudeDeskApp: App {
                 .environmentObject(model)
                 .frame(minWidth: 1000, minHeight: 600)
         }
+        .commands {
+            // Replaces File > New Window: one window only, ⌘N starts a session.
+            CommandGroup(replacing: .newItem) {
+                Button("New Session") { model.newSession() }
+                    .keyboardShortcut("n", modifiers: .command)
+            }
+        }
     }
 }
 
