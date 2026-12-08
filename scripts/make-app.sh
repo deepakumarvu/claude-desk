@@ -12,6 +12,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/ClaudeDesk "$app/Contents/MacOS/ClaudeDesk"
 # Notifications can only play sounds bundled in the app: copy the Mac alert sounds in.
 cp /System/Library/Sounds/*.aiff "$app/Contents/Resources/"
+cp prices.json "$app/Contents/Resources/"
 
 # Icon: the app draws it (AppIcon.swift); iconutil turns the sizes into AppIcon.icns.
 work=$(mktemp -d)

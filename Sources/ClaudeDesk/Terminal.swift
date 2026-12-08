@@ -11,7 +11,7 @@ final class DeskTerminalView: LocalProcessTerminalView {
         registerForDraggedTypes([.fileURL])
     }
 
-    // Dropping files or folders types their paths at the cursor, spaces and quotes escaped, as Ghostty does.
+    // Dropping files or folders pastes their paths at the cursor, spaces and quotes escaped, as Ghostty does.
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
             ? .copy : []
@@ -21,7 +21,9 @@ final class DeskTerminalView: LocalProcessTerminalView {
         guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
                                                                options: [.urlReadingFileURLsOnly: true]) as? [URL],
               !urls.isEmpty else { return false }
-        let text = urls.map { Self.escaped($0.path) }.joined(separator: " ") + " "
+        // Sent as a paste (bracketed): Claude turns a pasted image path into an attached image,
+        // while typed text stays a plain path. Claude and zsh both turn on bracketed paste.
+        let text = "\u{1b}[200~" + urls.map { Self.escaped($0.path) }.joined(separator: " ") + " \u{1b}[201~"
         send(data: ArraySlice(Array(text.utf8)))
         window?.makeFirstResponder(self)
         return true

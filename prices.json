@@ -1,0 +1,14 @@
+{
+  "about": "Anthropic API prices in dollars per million tokens, used for the session cost estimate. Edit here when prices change or a model is added, then rebuild with scripts/make-app.sh. Models are matched by id without 'claude-', first match wins, so list longer names first (fable-5-2 before fable-5). Cache writes cost 1.25x input (5-minute) and 2x input (1-hour). 'above100k' applies when a request's prompt is over 100K tokens.",
+  "models": [
+    { "match": ["opus-5-5"], "input": 4, "output": 20, "cacheRead": 0.20 },
+    { "match": ["fable-5-2", "mythos-5-2"], "input": 8, "output": 40, "cacheRead": 0.20 },
+    { "match": ["fable-5-1", "mythos-5-1"], "input": 10, "output": 50, "cacheRead": 0.25 },
+    { "match": ["fable-5", "mythos-5"], "input": 10, "output": 50, "cacheRead": 1 },
+    { "match": ["opus-5", "opus-4-8"], "input": 5, "output": 25, "cacheRead": 0.5 },
+    { "match": ["sonnet-5-5"], "input": 2, "output": 10, "cacheRead": 0.10 },
+    { "match": ["sonnet-5"], "input": 2, "output": 10, "cacheRead": 0.20 },
+    { "match": ["haiku-5-5"], "input": 0.10, "output": 0.50, "cacheRead": 0.01,
+      "above100k": { "input": 0.50, "output": 2.50, "cacheRead": 0.05 } }
+  ]
+}

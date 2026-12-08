@@ -53,6 +53,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - files the session changed (click to preview: Markdown formatted, HTML, images, PDFs)
   - pages it published to claude.ai
 - **Side terminal:** a plain shell in the session's folder, above the details panel.
+- **Drop files or folders** on a terminal to paste their paths; a dropped image is attached to the message.
 - **Restores the window on launch:** open tabs, the selected one, panel sizes.
 
 ## Requirements
@@ -69,6 +70,10 @@ scripts/make-app.sh --no-install  # builds into build/ only
 ```
 
 For development, `swift build` then run `.build/debug/ClaudeDesk`. Notifications need the bundled app.
+`swift test` runs the tests (pricing, how transcripts are read, dropped-path escaping).
+
+**Prices** for the cost estimate are in `prices.json`. Edit it when Anthropic's prices change or a model is
+added, then rebuild.
 
 The script signs the app with a code-signing certificate named "Local Self-Signed" when you have one (or the one
 named in `SIGN_IDENTITY`). macOS remembers privacy answers, like access to the Desktop folder, per signature, so

@@ -13,5 +13,10 @@ let package = Package(
             dependencies: ["SwiftTerm"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .testTarget(
+            name: "ClaudeDeskTests",
+            dependencies: ["ClaudeDesk"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )
