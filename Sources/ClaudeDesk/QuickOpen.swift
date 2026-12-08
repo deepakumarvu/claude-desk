@@ -37,8 +37,9 @@ struct QuickOpen: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, session in
+                            // Keyed by session, not position: an index key kept the old first row's
+                            // name on screen as typing narrowed the list.
                             QuickOpenRow(session: session, picked: index == picked)
-                                .id(index)
                                 .contentShape(Rectangle())
                                 .onTapGesture { picked = index; open(results) }
                         }
@@ -47,7 +48,7 @@ struct QuickOpen: View {
                         }
                     }
                 }
-                .onChange(of: picked) { scroll.scrollTo(picked) }
+                .onChange(of: picked) { if results.indices.contains(picked) { scroll.scrollTo(results[picked].id) } }
             }
             .frame(maxHeight: 380)
         }
