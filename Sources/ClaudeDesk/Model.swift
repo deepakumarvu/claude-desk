@@ -89,6 +89,14 @@ final class DeskModel: ObservableObject {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if MainActor.assumeIsolated({ self.searchKey(event) }) { return nil }
+            // Return in a session: check its status a few times right away, so the spinner starts
+            // without waiting for the next 4-second check.
+            if event.keyCode == 36 || event.keyCode == 76 {
+                MainActor.assumeIsolated {
+                    if let responder = event.window?.firstResponder as? DeskTerminalView,
+                       self.tabs.contains(where: { $0.terminal === responder }) { self.checkStatusSoon() }
+                }
+            }
             guard event.keyCode == 48, mods.contains(.control), !mods.contains(.command),
                   !mods.contains(.option) else { return event }
             MainActor.assumeIsolated { self.switchTab(by: mods.contains(.shift) ? -1 : 1) }
@@ -213,6 +221,17 @@ final class DeskModel: ObservableObject {
 
     /// Sessions whose turn is over but that still have a background job running (Claude calls them busy).
     @Published var jobRunning: Set<String> = []
+
+    func checkStatusSoon() {
+        for delay in [0.6, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                Task.detached {
+                    let running = Claude.running()
+                    await MainActor.run { self.setRunning(running) }
+                }
+            }
+        }
+    }
 
     /// Claude is working on a turn right now (not just a job left running).
     func isWorking(_ id: String) -> Bool { running[id]?.status == "busy" && !jobRunning.contains(id) }
