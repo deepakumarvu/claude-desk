@@ -9,7 +9,8 @@ struct ClaudeDeskApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var model = DeskModel()
 
-    init() { DeskState.claimOrQuit() }
+    // The icon-writing run (make-app.sh) only draws a file and exits, so it doesn't count as a second copy.
+    init() { if !CommandLine.arguments.contains("--write-icon") { DeskState.claimOrQuit() } }
 
     var body: some Scene {
         WindowGroup("Claude Desk") {
