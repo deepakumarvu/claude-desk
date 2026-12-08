@@ -12,6 +12,16 @@ final class DeskTerminalView: LocalProcessTerminalView {
 
     /// Makes Claude redraw the whole screen: shrink the window size by one row, then put it back.
     /// Each change sends SIGWINCH, and Claude repaints everything (including the input box) for the real size.
+    /// Only needed once, after the first attach: later size changes already reach Claude by themselves,
+    /// and nudging on every tab switch made the screen jump.
+    private var redrawn = false
+
+    func redrawOnce() {
+        guard !redrawn else { return }
+        redrawn = true
+        redraw()
+    }
+
     func redraw() {
         guard let fd = process?.childfd, fd >= 0 else { return }
         var size = winsize()
@@ -137,9 +147,9 @@ struct TerminalHost: NSViewRepresentable {
         container.addSubview(view)
         container.needsLayout = true
         DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
-        // Once it has its real size, have Claude repaint: a tab switched to (or a fresh attach) can
-        // otherwise keep a screen drawn for another size, with the input box missing.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { view.redraw() }
+        // Once a fresh attach has its real size, have Claude repaint: it can otherwise keep a screen
+        // drawn for the starting size, with the input box missing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { view.redrawOnce() }
     }
 }
 
