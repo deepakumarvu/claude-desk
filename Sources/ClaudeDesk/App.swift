@@ -10,7 +10,15 @@ struct ClaudeDeskApp: App {
     @StateObject private var model = DeskModel()
 
     // The icon-writing run (make-app.sh) only draws a file and exits, so it doesn't count as a second copy.
-    init() { if !CommandLine.arguments.contains("--write-icon") { DeskState.claimOrQuit() } }
+    init() {
+        // Opened from the Dock, Finder or at login, the app gets launchd's bare PATH, and a login shell
+        // doesn't add ~/.local/bin (only an interactive one does), so `claude` wasn't found and no
+        // session could start. Every shell the app runs inherits this.
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        setenv("PATH", "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:" + path, 1)
+        if !CommandLine.arguments.contains("--write-icon") { DeskState.claimOrQuit() }
+    }
 
     var body: some Scene {
         WindowGroup("Claude Desk") {
