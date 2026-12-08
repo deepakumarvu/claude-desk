@@ -393,12 +393,12 @@ struct TabStrip: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
-                        TabItem(tab: tab, index: index)
-                    }
+            // No scrolling: tabs share the width and shrink when there are many, like VS Code.
+            HStack(spacing: 0) {
+                ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                    TabItem(tab: tab, index: index)
                 }
+                Spacer(minLength: 0)
             }
             if let tab = model.selectedTab {
                 ShellToggle(tab: tab)
@@ -447,7 +447,7 @@ struct TabItem: View {
     var body: some View {
         let selected = model.selectedTabId == tab.id
         HStack(spacing: 8) {
-            Text(tab.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+            Text(tab.title.count > 28 ? tab.title.prefix(27) + "…" : tab.title).lineLimit(1)
             Button { model.closeAsking(tab) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
                 .buttonStyle(.plain).foregroundStyle(UI.dim)
                 .help("Close tab")
