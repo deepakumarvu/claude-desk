@@ -39,6 +39,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - Search covers names, past names, folders and projects.
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
   - Each tab shows the session's state: working, finished and waiting for you, or idle.
+  - Drag a tab sideways to reorder; the order is kept across launches.
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent.

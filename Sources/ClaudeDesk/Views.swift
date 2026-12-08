@@ -481,13 +481,17 @@ struct RowButton: ButtonStyle {
 /// VS Code-style tabs over the session.
 struct TabStrip: View {
     @EnvironmentObject var model: DeskModel
+    @State private var dragging: UUID?
 
     var body: some View {
         HStack(spacing: 0) {
             // No scrolling: tabs share the width and shrink when there are many, like VS Code.
             HStack(spacing: 0) {
                 ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                    // Drag a tab sideways to move it; the others make room as you go.
                     TabItem(tab: tab, index: index)
+                        .onDrag { dragging = tab.id; return NSItemProvider(object: tab.id.uuidString as NSString) }
+                        .onDrop(of: [.text], delegate: TabDrop(target: tab.id, dragging: $dragging, model: model))
                 }
                 Spacer(minLength: 0)
             }
@@ -562,6 +566,29 @@ struct Spinner: View {
             .rotationEffect(.degrees(turning ? 360 : 0))
             .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
             .onAppear { turning = true }
+    }
+}
+
+/// Moves the dragged tab into the place of the tab it's over. The order is saved with the workspace.
+struct TabDrop: DropDelegate {
+    let target: UUID
+    @Binding var dragging: UUID?
+    let model: DeskModel
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target,
+              let from = model.tabs.firstIndex(where: { $0.id == dragging }),
+              let to = model.tabs.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation(.easeOut(duration: 0.15)) {
+            model.tabs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }
 
