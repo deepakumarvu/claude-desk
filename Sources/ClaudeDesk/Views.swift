@@ -489,19 +489,21 @@ struct RightPanel: View {
         VStack(alignment: .leading, spacing: 18) {
             if let tab = model.selectedTab {
                 PanelSection("Environment") {
-                    PanelLine(icon: "folder", text: tab.cwd.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                    PanelLine(icon: "folder", text: (tab.cwd as NSString).lastPathComponent)
+                        .help(tab.cwd)
                     if let branch = model.branch, !branch.isEmpty {
                         PanelLine(icon: "arrow.triangle.branch", text: branch)
                     }
-                    PanelLine(icon: "number", text: tab.shortId)
                 }
-                PanelSection("Context") {
-                    if let tokens = model.details?.contextTokens {
-                        PanelLine(icon: "gauge.with.dots.needle.33percent",
-                                  text: "\(tokens / 1000)k tokens" + (model.details?.model.map { " · \($0)" } ?? ""))
+                PanelSection("Model") {
+                    if let id = model.details?.model {
+                        PanelLine(icon: "sparkle", text: ModelName.display(id)).help(id)
                     } else {
-                        Text("—").foregroundStyle(UI.dim)
+                        Text("Not started yet").foregroundStyle(UI.dim)
                     }
+                }
+                if let tokens = model.details?.contextTokens, let id = model.details?.model {
+                    PanelSection("Context") { ContextMeter(used: tokens, window: ModelName.window(id)) }
                 }
                 PanelSection("Outputs") {
                     let files = model.details?.editedFiles ?? []
@@ -557,6 +559,58 @@ struct RightPanel: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(UI.panel)
+    }
+}
+
+/// "claude-opus-5-5" → "Claude Opus 5.5"; context window per model (1M from the 4.6 family on).
+enum ModelName {
+    static func parts(_ id: String) -> (family: String, version: [Int])? {
+        let words = id.replacingOccurrences(of: "[1m]", with: "").split(separator: "-")
+        guard words.count >= 2, words[0] == "claude" else { return nil }
+        let version = words.dropFirst(2).prefix(2).compactMap { Int($0) }.filter { $0 < 100 }  // drop date suffixes
+        return (String(words[1]), version)
+    }
+
+    static func display(_ id: String) -> String {
+        guard let p = parts(id) else { return id }
+        return "Claude \(p.family.capitalized) " + p.version.map(String.init).joined(separator: ".")
+    }
+
+    static func window(_ id: String) -> Int {
+        guard let p = parts(id), let major = p.version.first else { return 1_000_000 }
+        let minor = p.version.count > 1 ? p.version[1] : 0
+        return (major, minor) >= (4, 6) || id.contains("[1m]") ? 1_000_000 : 200_000
+    }
+}
+
+struct ContextMeter: View {
+    let used: Int
+    let window: Int
+
+    private var share: Double { min(Double(used) / Double(window), 1) }
+    private var color: Color { share > 0.8 ? .red : share > 0.6 ? .orange : UI.accent }
+
+    private func short(_ tokens: Int) -> String {
+        tokens >= 1_000_000 ? String(format: "%gM", Double(tokens) / 1_000_000) : "\(tokens / 1000)k"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(UI.border)
+                    Capsule().fill(color).frame(width: max(4, geo.size.width * share))
+                }
+            }
+            .frame(height: 6)
+            HStack {
+                Text("\(short(used)) of \(short(window)) used")
+                Spacer()
+                Text("\(Int((share * 100).rounded()))%").foregroundStyle(UI.dim)
+            }
+            .font(.system(size: 12))
+        }
+        .help("Tokens in the conversation the model reads each turn")
     }
 }
 
