@@ -6,14 +6,20 @@ struct QuickOpen: View {
     @State private var query = ""
     @State private var picked = 0
 
-    /// Open tabs first, then running sessions, then the rest by last message.
+    /// Best match first (title, then older titles, then folder); within that, open tabs, then running
+    /// sessions, then the rest by last message.
     private var results: [SessionInfo] {
+        let words = query.lowercased().split(separator: " ").map(String.init)
         let matches = model.sessions(matching: query)
-        func rank(_ s: SessionInfo) -> Int {
-            if model.tabs.contains(where: { $0.sessionId == s.id }) { return 0 }
-            return model.running[s.id] != nil ? 1 : 2
+        func rank(_ s: SessionInfo) -> (Int, Int) {
+            let level = model.matchLevel(s, words) ?? 3
+            if model.tabs.contains(where: { $0.sessionId == s.id }) { return (level, 0) }
+            return (level, model.running[s.id] != nil ? 1 : 2)
         }
-        return matches.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        return matches.enumerated().sorted {
+            let (a, b) = (rank($0.element), rank($1.element))
+            return (a.0, a.1, $0.offset) < (b.0, b.1, $1.offset)
+        }.map(\.element)
     }
 
     var body: some View {

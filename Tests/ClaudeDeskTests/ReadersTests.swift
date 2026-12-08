@@ -309,3 +309,20 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.turnEnded(url) == ended)
     }
 }
+
+@Suite struct SearchTests {
+    let levels = [["TPD-10514 export count", "Personal"], ["old name"], ["/Users/me/Desktop/dev", "a1b2c3"]]
+
+    @Test(arguments: [
+        (["export"], 0), (["personal", "tpd"], 0),   // title and project
+        (["old"], 1), (["export", "old"], 1),         // a word only in an older title
+        (["desktop"], 2), (["a1b2"], 2),              // folder or id only
+    ])
+    func level(_ words: [String], _ expected: Int) {
+        #expect(DeskModel.matchLevel(words, in: levels) == expected)
+    }
+
+    @Test func wordNowhereIsNoMatch() {
+        #expect(DeskModel.matchLevel(["export", "zebra"], in: levels) == nil)
+    }
+}

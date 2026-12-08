@@ -37,7 +37,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - **Projects:** named groups of sessions, each with the folder its new sessions start in. Drag a session onto a
     project to move it there. Projects you unfold stay unfolded across launches.
   - **Recents:** the rest, newest first.
-  - Search covers names, past names, folders and projects. ↑/↓ pick a result, ⏎ opens it.
+  - Search covers names, past names, folders and projects. Name and project matches come first, then past names, then folder-only matches. ↑/↓ pick a result, ⏎ opens it.
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
   - Each tab shows the session's state: working, finished and waiting for you, or idle.
   - Drag a tab sideways to reorder; the order is kept across launches.

@@ -437,13 +437,30 @@ final class DeskModel: ObservableObject {
 
     var searchResults: [SessionInfo] { sessions(matching: search) }
 
+    /// Sessions where every word is found, best match first; ties keep the newest-first order.
     func sessions(matching query: String) -> [SessionInfo] {
         let words = query.lowercased().split(separator: " ").map(String.init)
-        return sessions.filter { session in
-            let text = ([title(session), session.title, session.cwd, session.id, state.project(of: session.id) ?? ""]
-                        + (pastTitles[session.id] ?? [])).joined(separator: " ").lowercased()
-            return words.allSatisfy { text.contains($0) }
+        return sessions.compactMap { session in matchLevel(session, words).map { (session, $0) } }
+            .enumerated().sorted { ($0.element.1, $0.offset) < ($1.element.1, $1.offset) }.map(\.element.0)
+    }
+
+    func matchLevel(_ session: SessionInfo, _ words: [String]) -> Int? {
+        Self.matchLevel(words, in: [[title(session), state.project(of: session.id) ?? ""],
+                                    [session.title] + (pastTitles[session.id] ?? []),
+                                    [session.cwd, session.id]])
+    }
+
+    /// 0 when every word is in the title or project, 1 when some word is only in an older title,
+    /// 2 when some word is only in the folder or id; nil when a word is nowhere. A plain "contains"
+    /// over everything let "dev" or "desk" match every session through its folder.
+    nonisolated static func matchLevel(_ words: [String], in levels: [[String]]) -> Int? {
+        let texts = levels.map { $0.joined(separator: " ").lowercased() }
+        var worst = 0
+        for word in words {
+            guard let level = texts.firstIndex(where: { $0.contains(word) }) else { return nil }
+            worst = max(worst, level)
         }
+        return worst
     }
 
     // MARK: - tabs
