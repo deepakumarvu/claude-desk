@@ -14,10 +14,10 @@ enum Notify {
     }
 
     static func waiting(sessionId: String, title: String) {
-        guard available else { return }
+        guard available, Pref.notifyWhenDone else { return }
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = "Waiting for you"
+        content.body = "Finished — your turn"
         content.sound = .default
         content.userInfo = ["session": sessionId]
         UNUserNotificationCenter.current().add(

@@ -322,7 +322,7 @@ final class DeskModel: ObservableObject {
     }
 
     func newSession(inProject project: String? = nil) {
-        let cwd = project.flatMap { state.projects[$0]?.cwd } ?? Claude.devFolder
+        let cwd = project.flatMap { state.projects[$0]?.cwd } ?? Pref.newSessionFolder
         startAndAttach(resuming: nil, title: "New session", cwd: cwd) { id in
             if let project { self.update(id) { $0.project = project } }
         }
@@ -334,13 +334,18 @@ final class DeskModel: ObservableObject {
         }
     }
 
-    func close(_ tab: SessionTab) { tab.close() }   // onExit removes it
+    func close(_ tab: SessionTab) {
+        if tab.ended { return removeTab(tab) }   // its process is gone: no onExit will come
+        tab.close()                               // onExit removes it
+    }
 
     /// The tab's ×: ask whether to keep the session running or stop it, unless a choice was saved.
     func closeAsking(_ tab: SessionTab) {
-        let saved = UserDefaults.standard.string(forKey: "closeTabAction")
+        let saved = UserDefaults.standard.string(forKey: Pref.closeTab).flatMap { $0 == "ask" ? nil : $0 }
         let stopIt: Bool
-        if let saved {
+        if tab.ended {
+            stopIt = false   // nothing left to stop
+        } else if let saved {
             stopIt = saved == "stop"
         } else {
             let alert = NSAlert()
@@ -355,7 +360,7 @@ final class DeskModel: ObservableObject {
             if answer == .alertThirdButtonReturn { return }
             stopIt = answer == .alertSecondButtonReturn
             if alert.suppressionButton?.state == .on {
-                UserDefaults.standard.set(stopIt ? "stop" : "keep", forKey: "closeTabAction")
+                UserDefaults.standard.set(stopIt ? "stop" : "keep", forKey: Pref.closeTab)
             }
         }
         if stopIt, let session = sessions.first(where: { $0.id == tab.sessionId }) {
@@ -377,8 +382,41 @@ final class DeskModel: ObservableObject {
 
     func closeSelectedTab() { selectedTab.map(close) }
 
+    /// A tab whose session ended: start the session again in the background and attach a fresh tab.
+    func resume(_ tab: SessionTab) {
+        let index = tabs.firstIndex { $0.id == tab.id }
+        tabs.removeAll { $0.id == tab.id }
+        let session = sessions.first { $0.id == tab.sessionId }
+        // The new tab goes back where the old one was.
+        startAndAttach(resuming: tab.sessionId, title: session.map(title) ?? tab.title, cwd: tab.cwd, at: index)
+    }
+
+    /// Removes a session for good: stops it, drops it from Claude's session list, deletes its saved
+    /// conversation, and forgets Claude Desk's notes on it. Asks first.
+    func delete(_ session: SessionInfo) {
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(title(session))”?"
+        alert.informativeText = "Its conversation is deleted and can't be resumed. Forks of it are kept."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        tabs.filter { $0.sessionId == session.id }.forEach(close)
+        let short = running[session.id]?.id ?? String(session.id.prefix(8))
+        let file = session.file
+        state.sessions[session.id] = nil
+        state.save()
+        sessions.removeAll { $0.id == session.id }
+        Task.detached {
+            Claude.shell("claude stop \(short) >/dev/null 2>&1; claude rm \(short) >/dev/null 2>&1")
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: file.deletingPathExtension())   // its tool-results folder
+            await MainActor.run { self.refresh() }
+        }
+    }
+
     private func startAndAttach(resuming sessionId: String?, fork: Bool = false, title: String, cwd: String,
-                                then: ((String) -> Void)? = nil) {
+                                at index: Int? = nil, then: ((String) -> Void)? = nil) {
         message = fork ? "Forking…" : "Starting…"
         Task.detached {
             let short = Claude.startBackground(resuming: sessionId, fork: fork, in: cwd)
@@ -391,23 +429,33 @@ final class DeskModel: ObservableObject {
                     return
                 }
                 then?(id)
-                self.addTab(sessionId: id, shortId: short, title: title, cwd: cwd)
+                self.addTab(sessionId: id, shortId: short, title: title, cwd: cwd, at: index)
             }
         }
     }
 
-    private func addTab(sessionId: String, shortId: String, title: String, cwd: String) {
+    private func addTab(sessionId: String, shortId: String, title: String, cwd: String, at index: Int? = nil) {
         let tab = SessionTab(sessionId: sessionId, shortId: shortId, title: title, cwd: cwd)
         tab.onExit = { [weak self, weak tab] in
             guard let self, let tab else { return }
-            let index = self.tabs.firstIndex { $0.id == tab.id }
-            self.tabs.removeAll { $0.id == tab.id }
-            if self.selectedTabId == tab.id, let index {
-                self.selectedTabId = self.tabs.isEmpty ? nil : self.tabs[min(index, self.tabs.count - 1)].id
+            // Stopped elsewhere (Mac restart, daemon, `claude stop`): keep the tab with a Resume button.
+            if !tab.closedHere {
+                tab.ended = true
+                tab.shell?.terminate()
+                return
             }
+            self.removeTab(tab)
         }
-        tabs.append(tab)
+        tabs.insert(tab, at: min(index ?? tabs.count, tabs.count))
         select(tab)
+    }
+
+    private func removeTab(_ tab: SessionTab) {
+        let index = tabs.firstIndex { $0.id == tab.id }
+        tabs.removeAll { $0.id == tab.id }
+        if selectedTabId == tab.id, let index {
+            selectedTabId = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)].id
+        }
     }
 
     // MARK: - pins, projects, names

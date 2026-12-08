@@ -28,9 +28,7 @@ struct ContentView: View {
                         // A file opens full width over the session; × or picking a tab goes back.
                         PreviewColumn(path: path)
                     } else if let tab = model.selectedTab {
-                        TerminalHost(view: tab.terminal)
-                            .padding(.leading, 8)
-                            .background(Color(nsColor: Theme.background))
+                        SessionPane(tab: tab)
                     } else {
                         EmptyState()
                     }
@@ -53,6 +51,29 @@ struct ContentView: View {
                     QuickOpen().padding(.top, 70)
                 }
             }
+        }
+    }
+}
+
+/// The tab's terminal, or a "stopped" notice with Resume when the session ended by itself.
+struct SessionPane: View {
+    @EnvironmentObject var model: DeskModel
+    @ObservedObject var tab: SessionTab
+
+    var body: some View {
+        if tab.ended {
+            VStack(spacing: 10) {
+                Text("This session stopped").font(.system(size: 15, weight: .semibold))
+                Text("It ended outside Claude Desk (a restart, or `claude stop`). The conversation is saved.")
+                    .foregroundStyle(UI.dim)
+                Button("Resume") { model.resume(tab) }.keyboardShortcut(.defaultAction).tint(UI.accent)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: Theme.background))
+        } else {
+            TerminalHost(view: tab.terminal)
+                .padding(.leading, 8)
+                .background(Color(nsColor: Theme.background))
         }
     }
 }
@@ -425,9 +446,12 @@ struct SessionRow: View {
                 Divider()
                 Button("Close tab (keeps running)") { model.close(tab) }
             }
+            Divider()
             if running?.kind == "background" {
-                Divider()
                 Button("Stop session") { model.stop(session) }
+            }
+            if running?.kind != "interactive" {
+                Button("Delete session…", role: .destructive) { model.delete(session) }
             }
         }
     }

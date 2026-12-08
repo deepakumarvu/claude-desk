@@ -46,6 +46,9 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
     /// Plain shell beside the session, started on first use; hiding it keeps it running.
     @Published var shell: DeskTerminalView?
     @Published var showShell = false
+    /// The session stopped by itself (not closed here): the tab stays, offering to resume it.
+    @Published var ended = false
+    var closedHere = false
     var onExit: (() -> Void)?
     private var shellWatcher: ShellWatcher?
 
@@ -90,6 +93,7 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
 
     /// Detach: ends only the `claude attach` client. The side shell is closed with the tab.
     func close() {
+        closedHere = true
         shell?.terminate()
         terminal.terminate()
     }

@@ -24,6 +24,7 @@ struct ClaudeDeskApp: App {
                     .keyboardShortcut("p", modifiers: .command)
             }
         }
+        Settings { SettingsView() }
     }
 }
 
