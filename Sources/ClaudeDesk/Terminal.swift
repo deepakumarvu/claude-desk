@@ -8,25 +8,66 @@ final class DeskTerminalView: LocalProcessTerminalView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { try? setUseMetal(true) }  // GPU drawing smooths glyphs, like Ghostty's font-thicken
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { .init($0) })
     }
 
     // Dropping files or folders pastes their paths at the cursor, spaces and quotes escaped, as Ghostty does.
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            ? .copy : []
+        let pasteboard = sender.draggingPasteboard
+        return pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            || pasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil) ? .copy : []
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                                               options: [.urlReadingFileURLsOnly: true]) as? [URL],
-              !urls.isEmpty else { return false }
+        let pasteboard = sender.draggingPasteboard
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
+                                             options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            paste(urls.map { Self.kept($0) })
+            return true
+        }
+        // The screenshot preview (and some apps) hand over a promise: the file is written on request.
+        guard let promises = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil)
+                as? [NSFilePromiseReceiver], !promises.isEmpty else { return false }
+        var received: [URL] = []
+        let group = DispatchGroup()
+        for promise in promises {
+            promise.fileNames.forEach { _ in group.enter() }
+            promise.receivePromisedFiles(atDestination: Self.dropFolder(), options: [:], operationQueue: .main) { url, error in
+                if error == nil { received.append(url) }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { if !received.isEmpty { self.paste(received) } }
+        return true
+    }
+
+    private func paste(_ urls: [URL]) {
         // Sent as a paste (bracketed): Claude turns a pasted image path into an attached image,
         // while typed text stays a plain path. Claude and zsh both turn on bracketed paste.
         let text = "\u{1b}[200~" + urls.map { Self.escaped($0.path) }.joined(separator: " ") + " \u{1b}[201~"
         send(data: ArraySlice(Array(text.utf8)))
         window?.makeFirstResponder(self)
-        return true
+    }
+
+    /// A file dropped from a temporary folder (the screenshot preview's drag) can be gone by the time
+    /// Claude reads it, and a missing image comes in as plain text. Such files are copied somewhere
+    /// that lasts first; anything else keeps its own path.
+    static func kept(_ url: URL, tempRoot: String = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path,
+                     into folder: URL = dropFolder()) -> URL {
+        var isFolder: ObjCBool = false
+        let path = url.resolvingSymlinksInPath().path
+        guard path.hasPrefix(tempRoot), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
+              !isFolder.boolValue else { return url }
+        let copy = folder.appendingPathComponent(UUID().uuidString.prefix(8) + "-" + url.lastPathComponent)
+        return (try? FileManager.default.copyItem(at: url, to: copy)) != nil ? copy : url
+    }
+
+    /// Kept drops live in the user's own temp folder (cleared on restart), outside the system's
+    /// short-lived TemporaryItems.
+    static func dropFolder() -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("claude-desk-drops")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
     }
 
     static func escaped(_ path: String) -> String {

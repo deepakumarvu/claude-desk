@@ -151,6 +151,34 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskTerminalView.escaped("/Users/me/My Folder/a(1).png") == #"/Users/me/My\ Folder/a\(1\).png"#)
         #expect(DeskTerminalView.escaped("/plain/path") == "/plain/path")
     }
+
+    @Test func tempFileIsCopiedAndOutlivesTheOriginal() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .resolvingSymlinksInPath()
+        let temp = root.appendingPathComponent("TemporaryItems"), keep = root.appendingPathComponent("keep")
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: keep, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shot = temp.appendingPathComponent("Screenshot 7.30.12\u{202F}PM.png")
+        try Data("png".utf8).write(to: shot)
+
+        let kept = DeskTerminalView.kept(shot, tempRoot: temp.path, into: keep)
+        try FileManager.default.removeItem(at: shot)   // what the screenshot preview does after the drag
+        #expect(kept.deletingLastPathComponent().path == keep.path)
+        #expect(kept.lastPathComponent.hasSuffix("Screenshot 7.30.12\u{202F}PM.png"))
+        #expect(try Data(contentsOf: kept) == Data("png".utf8))
+    }
+
+    @Test func fileOutsideTempKeepsItsPath() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("notes.md")
+        try Data("x".utf8).write(to: file)
+        #expect(DeskTerminalView.kept(file, tempRoot: "/nowhere", into: root) == file)
+        #expect(DeskTerminalView.kept(root, tempRoot: root.deletingLastPathComponent().path, into: root) == root)   // folders aren't copied
+    }
 }
 
 @Suite struct StateFileTests {
