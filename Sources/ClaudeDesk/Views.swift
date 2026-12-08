@@ -332,9 +332,6 @@ struct ProjectGroup: View {
                 Image(systemName: "folder").foregroundStyle(UI.dim)
                 Text(name).lineLimit(1)
                 Spacer(minLength: 4)
-                if model.state.projects[name]?.pinned == true {
-                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(UI.dim)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -423,9 +420,6 @@ struct SessionRow: View {
                     Text("\(forkCount)").font(.system(size: 10)).foregroundStyle(UI.dim)
                         .padding(.horizontal, 5).background(Capsule().fill(UI.border))
                         .help("\(forkCount) hidden fork\(forkCount == 1 ? "" : "s")")
-                }
-                if meta.pinned {
-                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(UI.dim)
                 }
                 if model.waiting.contains(session.id) {
                     Text("Your turn").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.accent)
