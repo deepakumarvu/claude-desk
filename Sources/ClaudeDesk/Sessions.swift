@@ -58,11 +58,19 @@ enum Claude {
         for line in tail.split(separator: "\n").reversed() {
             guard let record = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
                   let type = record["type"] as? String else { continue }
+            // Escape writes "[Request interrupted by user]" as a user record: that ends the turn too.
+            if type == "user", Self.isInterruptMarker(record) { return true }
             if type == "user" || type == "assistant" { return false }
             if type == "system", let sub = record["subtype"] as? String,
                sub == "turn_duration" || sub == "stop_hook_summary" { return true }
         }
         return false
+    }
+
+    static func isInterruptMarker(_ record: [String: Any]) -> Bool {
+        let content = (record["message"] as? [String: Any])?["content"]
+        let text = (content as? String) ?? ((content as? [[String: Any]])?.first?["text"] as? String) ?? ""
+        return text.hasPrefix("[Request interrupted by user")
     }
 
     /// Runs a command in a login shell, so PATH matches a terminal tab. Returns stdout.

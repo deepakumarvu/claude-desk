@@ -269,6 +269,10 @@ private func info(_ file: URL) -> SessionInfo {
         (["{\"type\":\"system\",\"subtype\":\"turn_duration\"}", "{\"type\":\"data-flow-records\"}"], true),
         // A message after the marker (a job finished and woke Claude up): working again.
         (["{\"type\":\"system\",\"subtype\":\"turn_duration\"}", "{\"type\":\"user\"}"], false),
+        // Escape: Claude writes the interrupt as a user record; the turn is over.
+        (["{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}",
+          "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}"], true),
+        (["{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user for tool use]\"}]}}"], true),
         // Mid-turn: tool calls going on.
         (["{\"type\":\"user\"}", "{\"type\":\"assistant\"}"], false),
     ])
