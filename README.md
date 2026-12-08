@@ -43,6 +43,10 @@ scripts/make-app.sh --no-install  # builds into build/ only
 
 For development, `swift build` then run `.build/debug/ClaudeDesk`. Notifications need the bundled app.
 
+The script signs the app with a code-signing certificate named "Local Self-Signed" when you have one (or the one
+named in `SIGN_IDENTITY`). macOS remembers privacy answers, like access to the Desktop folder, per signature, so
+with a lasting certificate it asks once instead of after every build.
+
 ## Shortcuts
 
 | Keys | Does |

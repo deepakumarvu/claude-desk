@@ -41,7 +41,16 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-codesign --force --sign - "$app"
+# Sign with a lasting identity when there is one: macOS remembers privacy answers (like access to the
+# Desktop folder) per signature, and an ad-hoc signature changes on every build, so it would ask again.
+# Set SIGN_IDENTITY to pick another certificate; with none found it falls back to ad-hoc.
+identity="${SIGN_IDENTITY:-Local Self-Signed}"
+if security find-identity -v -p codesigning | grep -q "\"$identity\""; then
+  codesign --force --sign "$identity" "$app"
+else
+  echo "no \"$identity\" certificate: signing ad-hoc (macOS will ask for folder access after each build)"
+  codesign --force --sign - "$app"
+fi
 echo "built $app"
 
 if [ "${1:-}" != "--no-install" ]; then
