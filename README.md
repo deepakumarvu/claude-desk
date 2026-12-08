@@ -88,6 +88,7 @@ with a lasting certificate it asks once instead of after every build.
 |---|---|
 | ⌘N | New session |
 | ⌘P | Go to a session by name |
+| ⌘W | Close the open tab: 1 keeps the session running, 2 stops it, Escape cancels |
 | ⌘K | Search the sidebar |
 | ⌘1 … ⌘9 | Go to tab 1–9 |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |

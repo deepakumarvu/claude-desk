@@ -107,6 +107,13 @@ final class DeskModel: ObservableObject {
                        self.tabs.contains(where: { $0.terminal === responder }) { self.checkStatusSoon() }
                 }
             }
+            // ⌘W closes the open tab (asking keep or stop), not the window.
+            if mods == .command, event.charactersIgnoringModifiers == "w",
+               MainActor.assumeIsolated({ event.window === self.selectedTab?.terminal.window }),
+               let tab = MainActor.assumeIsolated({ self.selectedTab }) {
+                DispatchQueue.main.async { self.closeAsking(tab) }
+                return nil
+            }
             guard event.keyCode == 48, mods.contains(.control), !mods.contains(.command),
                   !mods.contains(.option) else { return event }
             MainActor.assumeIsolated { self.switchTab(by: mods.contains(.shift) ? -1 : 1) }
@@ -505,9 +512,10 @@ final class DeskModel: ObservableObject {
             let alert = NSAlert()
             alert.messageText = "Close “\(tab.title)”?"
             alert.informativeText = "The session can keep running in the background (reopen it from the sidebar), or stop. Its conversation is saved either way."
-            alert.addButton(withTitle: "Keep running")
-            alert.addButton(withTitle: "Stop session")
-            alert.addButton(withTitle: "Cancel")
+            // 1 keeps it running, 2 stops it, Escape cancels.
+            alert.addButton(withTitle: "Keep running (1)").keyEquivalent = "1"
+            alert.addButton(withTitle: "Stop session (2)").keyEquivalent = "2"
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = "Do the same next time"
             let answer = alert.runModal()
