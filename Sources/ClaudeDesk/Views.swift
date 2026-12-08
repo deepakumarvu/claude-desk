@@ -323,6 +323,7 @@ struct ProjectGroup: View {
     @EnvironmentObject var model: DeskModel
     let name: String
     @State private var expanded = true
+    @State private var hover = false
 
     var body: some View {
         Button { expanded.toggle() } label: {
@@ -332,21 +333,33 @@ struct ProjectGroup: View {
                 Image(systemName: "folder").foregroundStyle(UI.dim)
                 Text(name).lineLimit(1)
                 Spacer(minLength: 4)
+                // The same actions as right-click, behind a ⋯ that shows on hover (as on session rows).
+                Menu { menuItems } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
+                        .frame(width: 18, height: 16).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(UI.dim)
+                .opacity(hover ? 1 : 0)
+                .help("Options")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(RowButton())
         .help(model.state.projects[name]?.cwd ?? "")
-        .contextMenu {
-            Button("New session here") { model.newSession(inProject: name) }
-            Button(model.state.projects[name]?.pinned == true ? "Unpin" : "Pin") { model.togglePin(project: name) }
-            Button("Rename…") { model.rename(project: name) }
-            Divider()
-            Button("Delete project (keeps its sessions)") { model.delete(project: name) }
-        }
+        .onHover { hover = $0 }
+        .contextMenu { menuItems }
         if expanded {
             SessionList(group: model.sessions(inProject: name), depth: 1)
         }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        Button("New session here") { model.newSession(inProject: name) }
+        Button(model.state.projects[name]?.pinned == true ? "Unpin" : "Pin") { model.togglePin(project: name) }
+        Button("Rename…") { model.rename(project: name) }
+        Divider()
+        Button("Delete project (keeps its sessions)") { model.delete(project: name) }
     }
 }
 
