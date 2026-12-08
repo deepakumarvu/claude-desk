@@ -107,6 +107,12 @@ final class DeskModel: ObservableObject {
                        self.tabs.contains(where: { $0.terminal === responder }) { self.checkStatusSoon() }
                 }
             }
+            // ⌘⌫ in a terminal: delete to the start of the line (Ctrl+U), as Ghostty does.
+            if mods == .command, event.keyCode == 51,
+               let terminal = event.window?.firstResponder as? DeskTerminalView {
+                MainActor.assumeIsolated { terminal.send(data: [0x15]) }
+                return nil
+            }
             // ⌘W closes the open tab (asking keep or stop), not the window.
             if mods == .command, event.charactersIgnoringModifiers == "w",
                MainActor.assumeIsolated({ event.window === self.selectedTab?.terminal.window }),
