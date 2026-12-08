@@ -525,6 +525,7 @@ final class DeskModel: ObservableObject {
         tabs.filter { ids.contains($0.sessionId) }.forEach(close)
         let jobs = doomed.map { (short: running[$0.id]?.id ?? String($0.id.prefix(8)), file: $0.file) }
         for id in ids { state.sessions[id] = nil }
+        state.pinOrder?.removeAll { ids.map { Pin.session($0).key }.contains($0) }
         state.save()
         sessions.removeAll { ids.contains($0.id) }
         Task.detached {
