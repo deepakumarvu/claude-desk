@@ -322,7 +322,7 @@ struct SectionHeader: View {
 struct ProjectGroup: View {
     @EnvironmentObject var model: DeskModel
     let name: String
-    @State private var expanded = true
+    @State private var expanded = false   // folded until you open it
     @State private var hover = false
 
     var body: some View {
