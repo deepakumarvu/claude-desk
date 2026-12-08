@@ -252,7 +252,53 @@ final class DeskModel: ObservableObject {
         sessions.filter { state.meta($0.id).parent == id }
     }
 
-    var pinnedProjects: [String] { state.projects.filter(\.value.pinned).keys.sorted() }
+    /// One pinned row: a project, or a session with the forks under it.
+    enum Pin: Hashable {
+        case project(String)
+        case session(String)
+        var key: String {
+            switch self {
+            case .project(let name): return "project:" + name
+            case .session(let id): return "session:" + id
+            }
+        }
+    }
+
+    /// Pinned projects and sessions as one list, in the order they were pinned (or dragged to).
+    /// Pins made before the order was kept go at the end.
+    var pins: [Pin] {
+        let projects = state.projects.filter(\.value.pinned).keys.sorted().map(Pin.project)
+        let listed = Set(sessions.map(\.id))
+        let pinnedSessions = sessions.filter { state.meta($0.id).pinned }.map { Pin.session($0.id) }
+        let all = projects + pinnedSessions
+        let byKey = Dictionary(all.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let order = state.pinOrder ?? []
+        let ordered = order.compactMap { byKey[$0] }
+        return ordered + all.filter { !order.contains($0.key) }.filter {
+            if case .session(let id) = $0 { return listed.contains(id) }
+            return true
+        }
+    }
+
+    /// The sessions a pinned session row shows: itself and its forks, unless a fork has its own pin.
+    func pinnedGroup(_ id: String) -> [SessionInfo] {
+        sessions.filter { $0.id == id || (!state.meta($0.id).pinned && root(of: $0.id) == id) }
+    }
+
+    func movePin(_ key: String, to target: String) {
+        var order = pins.map(\.key)
+        guard let from = order.firstIndex(of: key), let to = order.firstIndex(of: target), from != to else { return }
+        order.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        state.pinOrder = order
+        state.save()
+    }
+
+    private func setPinned(_ key: String, _ pinned: Bool) {
+        var order = (state.pinOrder ?? pins.map(\.key)).filter { $0 != key }
+        if pinned { order.append(key) }   // a new pin goes at the bottom
+        state.pinOrder = order
+    }
+
     var otherProjects: [String] { state.projects.filter { !$0.value.pinned }.keys.sorted() }
 
     func sessions(inProject name: String) -> [SessionInfo] {
@@ -288,8 +334,6 @@ final class DeskModel: ObservableObject {
     private var liveRoots: Set<String> {
         Set(sessions.filter { running[$0.id] != nil }.map { root(of: $0.id) })
     }
-
-    var pinnedSessions: [SessionInfo] { sessions.filter(isPinned) }
 
     /// Families with a running member, except pinned ones (they sit just above, under Pinned).
     /// Newest started first, and only that: activity doesn't reorder them, so rows stay put while sessions work.
@@ -545,7 +589,11 @@ final class DeskModel: ObservableObject {
         state.save()
     }
 
-    func togglePin(_ session: SessionInfo) { update(session.id) { $0.pinned.toggle() } }
+    func togglePin(_ session: SessionInfo) {
+        let pinned = !state.meta(session.id).pinned
+        setPinned(Pin.session(session.id).key, pinned)
+        update(session.id) { $0.pinned = pinned }
+    }
 
     func move(_ session: SessionInfo, to project: String?) { update(session.id) { $0.project = project } }
 
@@ -566,7 +614,9 @@ final class DeskModel: ObservableObject {
     }
 
     func togglePin(project name: String) {
-        state.projects[name]?.pinned.toggle()
+        let pinned = !(state.projects[name]?.pinned ?? false)
+        setPinned(Pin.project(name).key, pinned)
+        state.projects[name]?.pinned = pinned
         state.save()
     }
 
@@ -575,6 +625,7 @@ final class DeskModel: ObservableObject {
               let project = state.projects.removeValue(forKey: name) else { return }
         state.projects[newName] = project
         for (id, meta) in state.sessions where meta.project == name { state.sessions[id]?.project = newName }
+        state.pinOrder = state.pinOrder?.map { $0 == Pin.project(name).key ? Pin.project(newName).key : $0 }
         state.save()
     }
 
@@ -582,6 +633,7 @@ final class DeskModel: ObservableObject {
     func delete(project name: String) {
         state.projects[name] = nil
         for (id, meta) in state.sessions where meta.project == name { state.sessions[id]?.project = nil }
+        state.pinOrder?.removeAll { $0 == Pin.project(name).key }
         state.save()
     }
 }

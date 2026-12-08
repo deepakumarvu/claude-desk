@@ -29,8 +29,12 @@ struct DeskState: Codable {
     var projects: [String: Project] = [:]
     var sessions: [String: SessionMeta] = [:]
     var workspace: Workspace?
+    /// Pinned projects ("project:<name>") and sessions ("session:<id>") in the order they show.
+    var pinOrder: [String]? = nil
 
-    static let file = Claude.home.appendingPathComponent(".claude/claude-desk-state.json")
+    /// CLAUDE_DESK_STATE points a test run at its own file, so it can't change the real one.
+    static let file = ProcessInfo.processInfo.environment["CLAUDE_DESK_STATE"].map(URL.init(fileURLWithPath:))
+        ?? Claude.home.appendingPathComponent(".claude/claude-desk-state.json")
 
     static func load() -> DeskState {
         guard let data = try? Data(contentsOf: file) else { return DeskState() }

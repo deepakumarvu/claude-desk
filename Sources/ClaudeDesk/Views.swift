@@ -96,6 +96,7 @@ struct TopHeight: PreferenceKey {
 struct Sidebar: View {
     @EnvironmentObject var model: DeskModel
     @State private var topHeight: CGFloat = 80
+    @State private var draggingPin: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -131,11 +132,20 @@ struct Sidebar: View {
                         // Top: what you're working on. Sized to fit, at most 45% of the height.
                         ScrollView {
                             VStack(alignment: .leading, spacing: 1) {
-                                let pinned = model.pinnedSessions
-                                if !model.pinnedProjects.isEmpty || !pinned.isEmpty {
+                                let pins = model.pins
+                                if !pins.isEmpty {
                                     SectionHeader("Pinned")
-                                    ForEach(model.pinnedProjects, id: \.self) { ProjectGroup(name: $0) }
-                                    SessionList(group: pinned, depth: 0)
+                                    // One list of projects and sessions; drag to rearrange.
+                                    ForEach(pins, id: \.key) { pin in
+                                        Group {
+                                            switch pin {
+                                            case .project(let name): ProjectGroup(name: name)
+                                            case .session(let id): SessionList(group: model.pinnedGroup(id), depth: 0)
+                                            }
+                                        }
+                                        .onDrag { draggingPin = pin.key; return NSItemProvider(object: pin.key as NSString) }
+                                        .onDrop(of: [.text], delegate: PinDrop(target: pin.key, dragging: $draggingPin, model: model))
+                                    }
                                 }
                                 SectionHeader("Live")
                                 if model.liveSessions.isEmpty {
@@ -581,6 +591,25 @@ struct Spinner: View {
             .rotationEffect(.degrees(turning ? 360 : 0))
             .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
             .onAppear { turning = true }
+    }
+}
+
+/// Moves the dragged pin into the place of the pin it's over; the order is saved.
+struct PinDrop: DropDelegate {
+    let target: String
+    @Binding var dragging: String?
+    let model: DeskModel
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target else { return }
+        withAnimation(.easeOut(duration: 0.15)) { model.movePin(dragging, to: target) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }
 

@@ -33,7 +33,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 
 - **Sidebar**
   - **Live:** every running session. Forks stay with their parent and fold away with an arrow.
-  - **Pinned:** sessions and projects you keep at the top.
+  - **Pinned:** projects and sessions in one list, in the order you pinned them. Drag to rearrange.
   - **Projects:** named groups of sessions, each with the folder its new sessions start in.
   - **Recents:** the rest, newest first.
   - Search covers names, past names, folders and projects.
