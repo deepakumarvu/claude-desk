@@ -13,7 +13,17 @@ final class DeskModel: ObservableObject {
     @Published var branch: String?
     @Published var message: String?
     @Published var search = "" { didSet { searchPick = 0 } }
-    @Published var quickOpen = false
+    @Published var quickOpen = false {
+        // Closing the ⌘P box removes its text field, which takes the keyboard with it. Hand it to the
+        // shown session once the box is gone (a new tab focuses itself when its terminal is added).
+        didSet {
+            guard oldValue, !quickOpen else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                guard !self.quickOpen, let tab = self.selectedTab, !tab.ended else { return }
+                tab.terminal.window?.makeFirstResponder(tab.terminal)
+            }
+        }
+    }
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
     @Published var showRightColumn = true { didSet { saveWorkspace() } }
