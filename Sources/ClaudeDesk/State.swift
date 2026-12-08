@@ -13,6 +13,7 @@ struct SessionMeta: Codable, Hashable {
     var parent: String?      // session id this one was forked from
     var name: String?        // custom name, wins over Claude's title
     var collapsed: Bool?     // forks hidden under this session in the sidebar
+    var renamedAt: Date?     // when `name` was set; the latest rename (here or /rename) wins
 }
 
 /// The window as you left it, restored on launch.

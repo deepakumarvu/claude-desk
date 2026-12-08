@@ -23,8 +23,17 @@ final class DeskModel: ObservableObject {
 
     var selectedTab: SessionTab? { tabs.first { $0.id == selectedTabId } }
 
+    /// Background sessions that finished a turn while you weren't looking at them.
+    @Published var waiting: Set<String> = [] {
+        didSet { NSApp.dockTile.badgeLabel = waiting.isEmpty ? nil : "\(waiting.count)" }
+    }
+
+    /// For the notification click handler in AppDelegate.
+    static weak var shared: DeskModel?
+
     init() {
         refresh()
+        DeskModel.shared = self
         // `ClaudeDesk --open <session id>` opens that session on launch; `--search <words>` fills the search box.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }
@@ -150,14 +159,41 @@ final class DeskModel: ObservableObject {
     }
 
     private func setRunning(_ list: [RunningSession]) {
+        let before = running
         running = Dictionary(list.compactMap { r in r.sessionId.map { ($0, r) } }, uniquingKeysWith: { a, _ in a })
+        for (id, now) in running where now.kind == "background" {
+            if now.status == "busy" {
+                waiting.remove(id)
+            } else if before[id]?.status == "busy", !(NSApp.isActive && selectedTab?.sessionId == id) {
+                // Busy → idle: the turn ended (or it needs a permission answer) and you weren't watching.
+                waiting.insert(id)
+                Notify.waiting(sessionId: id, title: sessions.first { $0.id == id }.map(title) ?? "Claude session")
+            }
+        }
+        waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
     }
 
-    /// Your rename in Claude Desk wins; then Claude's title (/rename or automatic). An untitled fork shows
-    /// "fork of <parent>" until it gets one, so a /rename in the fork still shows.
+    /// Looking at a session clears its "waiting" mark.
+    func seen(_ sessionId: String) {
+        guard waiting.contains(sessionId) else { return }
+        waiting.remove(sessionId)
+        Notify.clear(sessionId: sessionId)
+    }
+
+    /// A notification was clicked: bring the window forward on that session.
+    func open(sessionId: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let session = sessions.first(where: { $0.id == sessionId }) { open(session) }
+    }
+
+    /// The latest rename wins, whether made here or with /rename; then Claude's own title. An untitled
+    /// fork shows "fork of <parent>" until it gets one.
     func title(_ session: SessionInfo) -> String {
         let meta = state.meta(session.id)
-        if let name = meta.name { return name }
+        // A name set here wins unless a /rename in the session came after it.
+        if let name = meta.name, session.renamedAt.map({ (meta.renamedAt ?? .distantPast) > $0 }) ?? true {
+            return name
+        }
         if let parent = meta.parent, ["New session", "Untitled"].contains(session.title) {
             return "fork of " + (sessions.first { $0.id == parent }.map(title) ?? "a session")
         }
@@ -249,6 +285,7 @@ final class DeskModel: ObservableObject {
 
     func select(_ tab: SessionTab) {
         previewPath = nil
+        seen(tab.sessionId)
         selectedTabId = tab.id
         details = nil
         refresh()
@@ -371,7 +408,7 @@ final class DeskModel: ObservableObject {
 
     func rename(_ session: SessionInfo) {
         guard let name = Ask.text("Rename session", value: title(session)) else { return }
-        update(session.id) { $0.name = name.isEmpty ? nil : name }
+        update(session.id) { $0.name = name.isEmpty ? nil : name; $0.renamedAt = Date() }
         tabs.filter { $0.sessionId == session.id }.forEach { $0.title = title(session) }
     }
 

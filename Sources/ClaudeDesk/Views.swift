@@ -360,7 +360,12 @@ struct SessionRow: View {
                 if meta.pinned {
                     Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(UI.dim)
                 }
-                if let running {
+                if model.waiting.contains(session.id) {
+                    Text("Your turn").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Capsule().stroke(UI.accent, lineWidth: 1))
+                        .help("Finished and waiting for you")
+                } else if let running {
                     Circle().fill(running.status == "busy" ? UI.accent : Color.green.opacity(0.7))
                         .frame(width: 6, height: 6)
                         .help(running.kind == "interactive" ? "Open in a terminal" : "Running in the background")
@@ -461,6 +466,28 @@ struct ShellToggle: View {
     }
 }
 
+/// Working: a spinning ring. Waiting for you: a solid orange dot. Idle: a hollow gray dot.
+struct TabStatus: View {
+    @EnvironmentObject var model: DeskModel
+    let sessionId: String
+
+    var body: some View {
+        Group {
+            if model.running[sessionId]?.status == "busy" {
+                ProgressView().controlSize(.mini).scaleEffect(0.7).tint(UI.accent)
+                    .help("Working")
+            } else if model.waiting.contains(sessionId) {
+                Circle().fill(UI.accent).frame(width: 7, height: 7)
+                    .help("Finished — waiting for you")
+            } else {
+                Circle().stroke(UI.dim, lineWidth: 1).frame(width: 7, height: 7)
+                    .help("Idle")
+            }
+        }
+        .frame(width: 12, height: 12)
+    }
+}
+
 struct TabItem: View {
     @EnvironmentObject var model: DeskModel
     @ObservedObject var tab: SessionTab
@@ -469,6 +496,7 @@ struct TabItem: View {
     var body: some View {
         let selected = model.selectedTabId == tab.id
         HStack(spacing: 8) {
+            TabStatus(sessionId: tab.sessionId)
             Text(tab.title.count > 28 ? tab.title.prefix(27) + "…" : tab.title).lineLimit(1)
             Button { model.closeAsking(tab) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
                 .buttonStyle(.plain).foregroundStyle(UI.dim)

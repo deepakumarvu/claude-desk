@@ -1,0 +1,31 @@
+// macOS notification when a background session finishes its turn and waits for you.
+// Notifications need a bundled app (Claude Desk.app); a bare debug binary skips them.
+import AppKit
+import UserNotifications
+
+enum Notify {
+    static var available: Bool { Bundle.main.bundleIdentifier != nil }
+
+    static func setUp(delegate: UNUserNotificationCenterDelegate) {
+        guard available else { return }
+        let center = UNUserNotificationCenter.current()
+        center.delegate = delegate
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    static func waiting(sessionId: String, title: String) {
+        guard available else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = "Waiting for you"
+        content.sound = .default
+        content.userInfo = ["session": sessionId]
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "waiting-\(sessionId)", content: content, trigger: nil))
+    }
+
+    static func clear(sessionId: String) {
+        guard available else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["waiting-\(sessionId)"])
+    }
+}

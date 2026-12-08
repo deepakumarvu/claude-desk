@@ -24,18 +24,20 @@ struct PreviewColumn: View {
             .frame(height: 36)
             .background(UI.tabBar)
             .overlay(alignment: .bottom) { Rectangle().fill(UI.border).frame(height: 1) }
-            WebPreview(path: path)
+            WebPreview(path: path) { model.previewPath = $0 }
         }
     }
 }
 
 struct WebPreview: NSViewRepresentable {
     let path: String
+    let openFile: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(openFile: openFile) }
 
     func makeNSView(context: Context) -> WKWebView {
         let view = WKWebView()
+        view.navigationDelegate = context.coordinator
         view.setValue(false, forKey: "drawsBackground")   // no white flash on the dark background
         context.coordinator.view = view
         return view
@@ -45,9 +47,29 @@ struct WebPreview: NSViewRepresentable {
         context.coordinator.show(path)
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, WKNavigationDelegate {
         weak var view: WKWebView?
+        let openFile: (String) -> Void
         private var path = ""
+
+        init(openFile: @escaping (String) -> Void) { self.openFile = openFile }
+
+        /// A clicked link to a local file opens it here, as a preview; web links open in the browser.
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            guard action.navigationType == .linkActivated, let url = action.request.url else {
+                decisionHandler(.allow)
+                return
+            }
+            if url.isFileURL {
+                let samePage = url.path == path || url.path == URL(fileURLWithPath: path).deletingLastPathComponent().path
+                if samePage, url.fragment != nil { decisionHandler(.allow); return }   // #heading on this page
+                if FileManager.default.fileExists(atPath: url.path) { openFile(url.path) }
+            } else {
+                NSWorkspace.shared.open(url)
+            }
+            decisionHandler(.cancel)
+        }
         private var modified: Date?
         private var timer: Timer?
 

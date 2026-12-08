@@ -8,6 +8,7 @@ struct SessionInfo: Identifiable, Hashable {
     let cwd: String
     let modified: Date
     let file: URL
+    var renamedAt: Date? = nil   // last /rename in the session (Claude saves it in custom-title.json)
 }
 
 /// What the right panel shows for one session.
@@ -104,7 +105,8 @@ enum Claude {
         if let head = readHead(file), head.entrypoint == "cli" {
             let title = titleFromEnd(file) ?? readTitles(file).current ?? "Untitled"
             info = SessionInfo(id: file.deletingPathExtension().lastPathComponent, title: title,
-                               cwd: head.cwd, modified: lastMessageTime(file) ?? modified, file: file)
+                               cwd: head.cwd, modified: lastMessageTime(file) ?? modified, file: file,
+                               renamedAt: lastRename(file))
         }
         cacheLock.lock()
         cache[file.path] = (modified, info)
@@ -177,6 +179,17 @@ enum Claude {
             return Artifact(slug: slug, title: json["title"] as? String ?? "Untitled page", url: url)
         }
         return nil
+    }
+
+    /// `<session>/custom-title.json` is {"customTitle", "by", "at"}; `at` is when /rename ran.
+    private static func lastRename(_ file: URL) -> Date? {
+        let url = file.deletingPathExtension().appendingPathComponent("custom-title.json")
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let at = json["at"] as? String else { return nil }
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return format.date(from: at)
     }
 
     // MARK: - transcript reading

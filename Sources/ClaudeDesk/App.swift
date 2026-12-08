@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import WebKit
 import SwiftTerm
 import SwiftUI
@@ -24,13 +25,35 @@ struct ClaudeDeskApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    // Show the banner even while the app is in front (another tab may be the one waiting).
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        if let id = response.notification.request.content.userInfo["session"] as? String {
+            Task { @MainActor in DeskModel.shared?.open(sessionId: id) }
+        }
+        done()
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // Coming back to the window counts as seeing the open tab.
+        Task { @MainActor in
+            if let model = DeskModel.shared, let id = model.selectedTab?.sessionId { model.seen(id) }
+        }
+    }
+
     private var snapshotSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A SwiftPM binary isn't an .app bundle: ask for a Dock icon and focus explicitly.
         NSApp.setActivationPolicy(.regular)
         NSApp.applicationIconImage = AppIcon.image()
+        Notify.setUp(delegate: self)
         // `ClaudeDesk --write-icon <file.png>` saves the icon (used to build the .app's icon file).
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--write-icon"), i + 1 < args.count {
