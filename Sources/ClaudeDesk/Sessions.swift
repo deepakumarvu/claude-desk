@@ -137,7 +137,8 @@ enum Claude {
         let data = (try? Data(contentsOf: file, options: .alwaysMapped)) ?? Data()
         for record in records(data) {
             guard let message = record["message"] as? [String: Any] else { continue }
-            if record["type"] as? String == "assistant", let usage = message["usage"] as? [String: Any] {
+            if record["type"] as? String == "assistant", message["model"] as? String != "<synthetic>",
+               let usage = message["usage"] as? [String: Any] {
                 details.model = message["model"] as? String
                 details.contextTokens = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
                     .compactMap { usage[$0] as? Int }.reduce(0, +)

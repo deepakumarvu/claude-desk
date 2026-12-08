@@ -144,7 +144,16 @@ final class DeskModel: ObservableObject {
         running = Dictionary(list.compactMap { r in r.sessionId.map { ($0, r) } }, uniquingKeysWith: { a, _ in a })
     }
 
-    func title(_ session: SessionInfo) -> String { state.meta(session.id).name ?? session.title }
+    /// Your rename in Claude Desk wins; then Claude's title (/rename or automatic). An untitled fork shows
+    /// "fork of <parent>" until it gets one, so a /rename in the fork still shows.
+    func title(_ session: SessionInfo) -> String {
+        let meta = state.meta(session.id)
+        if let name = meta.name { return name }
+        if let parent = meta.parent, ["New session", "Untitled"].contains(session.title) {
+            return "fork of " + (sessions.first { $0.id == parent }.map(title) ?? "a session")
+        }
+        return session.title
+    }
 
     /// Sessions that are not forks of another listed session, for a group.
     func roots(_ list: [SessionInfo]) -> [SessionInfo] {
@@ -223,9 +232,8 @@ final class DeskModel: ObservableObject {
     }
 
     func fork(_ session: SessionInfo) {
-        let name = "fork of \(title(session))"
-        startAndAttach(resuming: session.id, fork: true, title: name, cwd: session.cwd) { id in
-            self.update(id) { $0.parent = session.id; $0.name = name }
+        startAndAttach(resuming: session.id, fork: true, title: "fork of \(title(session))", cwd: session.cwd) { id in
+            self.update(id) { $0.parent = session.id }
         }
     }
 
