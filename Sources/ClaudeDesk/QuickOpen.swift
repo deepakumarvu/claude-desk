@@ -5,7 +5,6 @@ struct QuickOpen: View {
     @EnvironmentObject var model: DeskModel
     @State private var query = ""
     @State private var picked = 0
-    @FocusState private var focused: Bool
 
     /// Open tabs first, then running sessions, then the rest by last message.
     private var results: [SessionInfo] {
@@ -20,11 +19,12 @@ struct QuickOpen: View {
     var body: some View {
         let results = results
         VStack(spacing: 0) {
-            TextField("Go to session…", text: $query)
-                .textFieldStyle(.plain).font(.system(size: 15))
+            QuickField(text: $query,
+                       onMove: { step in picked = min(max(picked + step, 0), max(results.count - 1, 0)) },
+                       onEnter: { open(results) },
+                       onCancel: { model.quickOpen = false })
+                .frame(height: 22)
                 .padding(12)
-                .focused($focused)
-                .onSubmit { open(results) }
                 .onChange(of: query) { picked = 0 }
             Divider().overlay(UI.border)
             ScrollViewReader { scroll in
@@ -49,10 +49,6 @@ struct QuickOpen: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(UI.panel))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(UI.border))
         .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
-        .onAppear { focused = true }
-        .onKeyPress(.downArrow) { picked = min(picked + 1, max(results.count - 1, 0)); return .handled }
-        .onKeyPress(.upArrow) { picked = max(picked - 1, 0); return .handled }
-        .onExitCommand { model.quickOpen = false }
     }
 
     private func open(_ results: [SessionInfo]) {
@@ -86,5 +82,55 @@ struct QuickOpenRow: View {
         }
         .padding(.horizontal, 12).frame(height: 30)
         .background(picked ? UI.selected : .clear)
+    }
+}
+
+/// The ⌘P text box. An AppKit field so it can take the keyboard from the terminal the moment it
+/// appears (SwiftUI focus loses to the terminal, and the sidebar search got it instead), and so
+/// ↑/↓/⏎/⎋ reach us while typing.
+struct QuickField: NSViewRepresentable {
+    @Binding var text: String
+    let onMove: (Int) -> Void
+    let onEnter: () -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.placeholderString = "Go to session…"
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 15)
+        field.textColor = Theme.foreground
+        field.delegate = context.coordinator
+        DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: QuickField
+        init(_ parent: QuickField) { self.parent = parent }
+
+        func controlTextDidChange(_ note: Notification) {
+            if let field = note.object as? NSTextField { parent.text = field.stringValue }
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)): parent.onMove(1)
+            case #selector(NSResponder.moveUp(_:)): parent.onMove(-1)
+            case #selector(NSResponder.insertNewline(_:)): parent.onEnter()
+            case #selector(NSResponder.cancelOperation(_:)): parent.onCancel()
+            default: return false
+            }
+            return true
+        }
     }
 }

@@ -82,6 +82,8 @@ enum Snapshot {
 
     static func save() {
         guard let window = NSApp.windows.first(where: \.isVisible), let view = window.contentView else { return }
+        // Which view has the keyboard, for checking focus bugs from outside.
+        FileHandle.standardError.write("first responder: \(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none") \(((window.firstResponder as? NSTextView)?.delegate as? NSTextField)?.placeholderString ?? "")\n".data(using: .utf8)!)
         // A layer snapshot can't see Metal drawing: draw terminals with CoreGraphics for a moment.
         // The preview (a web view) draws in another process: ask it for its own picture.
         if let web = allSubviews(of: view).compactMap({ $0 as? WKWebView }).first {
