@@ -34,7 +34,8 @@ struct ContentView: View {
                 }
                 .frame(minWidth: 400, maxWidth: .infinity)
                 if model.showRightColumn {
-                    DragDivider(axis: .horizontal, size: $model.rightWidth, range: 220...900, invert: true)
+                    DragDivider(axis: .horizontal, size: $model.rightWidth, range: 220...900, invert: true,
+                                onEnd: model.saveWorkspace)
                     RightColumn().frame(width: model.rightWidth)
                 }
             }
@@ -165,7 +166,8 @@ struct ShellAndDetails: View {
                     .padding(.leading, 6)
                     .frame(height: model.shellHeight)
                     .background(Color(nsColor: Theme.background))
-                DragDivider(axis: .vertical, size: $model.shellHeight, range: 100...1400, invert: false)
+                DragDivider(axis: .vertical, size: $model.shellHeight, range: 100...1400, invert: false,
+                            onEnd: model.saveWorkspace)
             }
             RightPanel()
         }
@@ -178,6 +180,7 @@ struct DragDivider: View {
     @Binding var size: CGFloat
     let range: ClosedRange<CGFloat>
     let invert: Bool        // the resized view sits before the line (right column) → dragging toward it grows it
+    var onEnd: () -> Void = {}
     @State private var start: CGFloat?
 
     var body: some View {
@@ -197,7 +200,7 @@ struct DragDivider: View {
                     let delta = horizontal ? drag.translation.width : drag.translation.height
                     size = min(max(begin + (invert ? -delta : delta), range.lowerBound), range.upperBound)
                 }
-                .onEnded { _ in start = nil })
+                .onEnded { _ in start = nil; onEnd() })
     }
 }
 

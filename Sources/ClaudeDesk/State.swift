@@ -14,9 +14,19 @@ struct SessionMeta: Codable, Hashable {
     var name: String?        // custom name, wins over Claude's title
 }
 
+/// The window as you left it, restored on launch.
+struct Workspace: Codable {
+    var openTabs: [String] = []      // session ids, in tab order
+    var selected: String?
+    var rightWidth: Double = 340
+    var shellHeight: Double = 380
+    var showRightColumn = true
+}
+
 struct DeskState: Codable {
     var projects: [String: Project] = [:]
     var sessions: [String: SessionMeta] = [:]
+    var workspace: Workspace?
 
     static let file = Claude.home.appendingPathComponent(".claude/claude-desk-state.json")
 

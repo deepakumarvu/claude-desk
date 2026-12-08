@@ -7,17 +7,18 @@ final class DeskModel: ObservableObject {
     @Published var sessions: [SessionInfo] = []
     @Published var running: [String: RunningSession] = [:]   // by session id
     @Published var state = DeskState.load()
-    @Published var tabs: [SessionTab] = []
-    @Published var selectedTabId: UUID?
+    @Published var tabs: [SessionTab] = [] { didSet { saveWorkspace() } }
+    @Published var selectedTabId: UUID? { didSet { saveWorkspace() } }
     @Published var details: SessionDetails?
     @Published var branch: String?
     @Published var message: String?
     @Published var search = ""
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
-    @Published var showRightColumn = true
+    @Published var showRightColumn = true { didSet { saveWorkspace() } }
     @Published var rightWidth: CGFloat = 340
     @Published var shellHeight: CGFloat = 380
+    private var restoring = false
 
     var selectedTab: SessionTab? { tabs.first { $0.id == selectedTabId } }
 
@@ -26,6 +27,11 @@ final class DeskModel: ObservableObject {
         // `ClaudeDesk --open <session id>` opens that session on launch; `--search <words>` fills the search box.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }
+        let workspace = state.workspace ?? Workspace()
+        rightWidth = workspace.rightWidth
+        shellHeight = workspace.shellHeight
+        showRightColumn = workspace.showRightColumn
+        if !args.contains("--open") { restore(workspace) }
         if let i = args.firstIndex(of: "--open"), i + 1 < args.count {
             let id = args[i + 1]
             Task.detached {
@@ -55,6 +61,39 @@ final class DeskModel: ObservableObject {
                 window.makeFirstResponder(terminal)
             }
         }
+    }
+
+    // MARK: - workspace
+
+    /// Reopen last time's tabs: attach to sessions still running, resume the others in the background.
+    private func restore(_ workspace: Workspace) {
+        guard !workspace.openTabs.isEmpty else { return }
+        restoring = true
+        Task.detached {
+            let all = Claude.allSessions()
+            let running = Claude.running()
+            await MainActor.run {
+                self.setRunning(running)
+                for id in workspace.openTabs {
+                    if let session = all.first(where: { $0.id == id }) {
+                        self.open(session)
+                    } else if let live = running.first(where: { $0.sessionId == id }), let short = live.id {
+                        // A session with no messages yet has no transcript, only a running entry.
+                        self.addTab(sessionId: id, shortId: short, title: self.state.meta(id).name ?? "New session",
+                                    cwd: live.cwd ?? Claude.devFolder)
+                    }
+                }
+                self.restoring = false
+                self.selectedTabId = self.tabs.first { $0.sessionId == workspace.selected }?.id ?? self.tabs.first?.id
+            }
+        }
+    }
+
+    func saveWorkspace() {
+        guard !restoring else { return }
+        state.workspace = Workspace(openTabs: tabs.map(\.sessionId), selected: selectedTab?.sessionId,
+                                    rightWidth: rightWidth, shellHeight: shellHeight, showRightColumn: showRightColumn)
+        state.save()
     }
 
     // MARK: - reading
