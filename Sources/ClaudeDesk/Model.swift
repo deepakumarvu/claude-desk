@@ -181,16 +181,44 @@ final class DeskModel: ObservableObject {
         sessions.filter { state.project(of: $0.id) == name && !state.meta($0.id).pinned }
     }
 
-    var pinnedSessions: [SessionInfo] { sessions.filter { state.meta($0.id).pinned } }
-
-    /// Every running session, except pinned ones (they sit just above, under Pinned).
-    var liveSessions: [SessionInfo] {
-        sessions.filter { running[$0.id] != nil && !state.meta($0.id).pinned }
+    /// The topmost listed ancestor. A session and its forks are one family and sit together:
+    /// if any of them runs, the whole family shows under Live.
+    func root(of id: String) -> String {
+        let ids = Set(sessions.map(\.id))
+        var current = id, steps = 0
+        while let parent = state.meta(current).parent, ids.contains(parent), steps < 50 {
+            current = parent
+            steps += 1
+        }
+        return current
     }
 
-    /// Recents: stopped sessions outside projects and pins, newest first. The sidebar shows `recentLimit`.
+    private func isPinned(_ session: SessionInfo) -> Bool {
+        state.meta(session.id).pinned || state.meta(root(of: session.id)).pinned
+    }
+
+    private var liveRoots: Set<String> {
+        Set(sessions.filter { running[$0.id] != nil }.map { root(of: $0.id) })
+    }
+
+    var pinnedSessions: [SessionInfo] { sessions.filter(isPinned) }
+
+    /// Families with a running member, except pinned ones (they sit just above, under Pinned).
+    var liveSessions: [SessionInfo] {
+        let live = liveRoots
+        return sessions.filter { live.contains(root(of: $0.id)) && !isPinned($0) }
+    }
+
+    /// Recents: families with nothing running, outside projects and pins, newest first.
     var looseSessions: [SessionInfo] {
-        sessions.filter { running[$0.id] == nil && state.project(of: $0.id) == nil && !state.meta($0.id).pinned }
+        let live = liveRoots
+        return sessions.filter {
+            !live.contains(root(of: $0.id)) && state.project(of: $0.id) == nil && !isPinned($0)
+        }
+    }
+
+    func toggleCollapsed(_ session: SessionInfo) {
+        update(session.id) { $0.collapsed = $0.collapsed == true ? nil : true }
     }
     @Published var recentLimit = 10
 

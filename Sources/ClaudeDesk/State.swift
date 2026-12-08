@@ -12,6 +12,7 @@ struct SessionMeta: Codable, Hashable {
     var pinned = false
     var parent: String?      // session id this one was forked from
     var name: String?        // custom name, wins over Claude's title
+    var collapsed: Bool?     // forks hidden under this session in the sidebar
 }
 
 /// The window as you left it, restored on launch.

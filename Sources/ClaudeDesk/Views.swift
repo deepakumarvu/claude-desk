@@ -123,11 +123,14 @@ struct Sidebar: View {
                                     ForEach(model.otherProjects, id: \.self) { ProjectGroup(name: $0) }
                                 }
                                 SectionHeader("Recents")
+                                // The limit counts families, so a fork never gets cut off from its parent.
                                 let recents = model.looseSessions
-                                SessionList(group: Array(recents.prefix(model.recentLimit)), depth: 0)
-                                if recents.count > model.recentLimit {
+                                let roots = recents.filter { model.root(of: $0.id) == $0.id }
+                                let shown = Set(roots.prefix(model.recentLimit).map(\.id))
+                                SessionList(group: recents.filter { shown.contains(model.root(of: $0.id)) }, depth: 0)
+                                if roots.count > model.recentLimit {
                                     Button { model.recentLimit += 20 } label: {
-                                        Text("Show more (\(recents.count - model.recentLimit))")
+                                        Text("Show more (\(roots.count - model.recentLimit))")
                                             .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                     .buttonStyle(RowButton())
@@ -305,9 +308,13 @@ struct SessionTree: View {
     let depth: Int
 
     var body: some View {
-        SessionRow(session: session, depth: depth)
-        ForEach(group.filter { model.state.meta($0.id).parent == session.id }) { fork in
-            SessionTree(session: fork, group: group, depth: depth + 1)
+        let forks = group.filter { model.state.meta($0.id).parent == session.id }
+        let collapsed = model.state.meta(session.id).collapsed == true
+        SessionRow(session: session, depth: depth, forkCount: forks.count)
+        if !collapsed {
+            ForEach(forks) { fork in
+                SessionTree(session: fork, group: group, depth: depth + 1)
+            }
         }
     }
 }
@@ -316,6 +323,7 @@ struct SessionRow: View {
     @EnvironmentObject var model: DeskModel
     let session: SessionInfo
     let depth: Int
+    var forkCount = 0
 
     var body: some View {
         let meta = model.state.meta(session.id)
@@ -324,7 +332,16 @@ struct SessionRow: View {
         let isOpen = model.tabs.contains { $0.sessionId == session.id }
         Button { model.open(session) } label: {
             HStack(spacing: 6) {
-                if meta.parent != nil {
+                if forkCount > 0 {
+                    // Folds the forks away; shows how many when folded.
+                    Button { model.toggleCollapsed(session) } label: {
+                        Image(systemName: meta.collapsed == true ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 9, weight: .semibold)).foregroundStyle(UI.dim)
+                            .frame(width: 12, height: 16).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(meta.collapsed == true ? "Show forks" : "Hide forks")
+                } else if meta.parent != nil {
                     Image(systemName: "arrow.turn.down.right").font(.system(size: 9)).foregroundStyle(UI.dim)
                 }
                 VStack(alignment: .leading, spacing: 1) {
@@ -335,6 +352,11 @@ struct SessionRow: View {
                     }
                 }
                 Spacer(minLength: 4)
+                if forkCount > 0, meta.collapsed == true {
+                    Text("\(forkCount)").font(.system(size: 10)).foregroundStyle(UI.dim)
+                        .padding(.horizontal, 5).background(Capsule().fill(UI.border))
+                        .help("\(forkCount) hidden fork\(forkCount == 1 ? "" : "s")")
+                }
                 if meta.pinned {
                     Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(UI.dim)
                 }
