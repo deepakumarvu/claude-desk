@@ -22,6 +22,13 @@ final class DeskTerminalView: LocalProcessTerminalView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { _ = ioctl(fd, TIOCSWINSZ, &size) }
     }
 
+    // Claude reports progress while working; SwiftTerm draws it as a bar in the system blue. The bar is
+    // made when the first report arrives, so tint it then: Claude orange, like the tab spinner.
+    override func progressReport(source: TerminalView, report: Terminal.ProgressReport) {
+        super.progressReport(source: source, report: report)
+        progressBarColor = Theme.accent
+    }
+
     // A click must give the terminal the keyboard; SwiftTerm doesn't take it itself.
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
