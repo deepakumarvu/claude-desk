@@ -107,13 +107,10 @@ final class DeskModel: ObservableObject {
                        self.tabs.contains(where: { $0.terminal === responder }) { self.checkStatusSoon() }
                 }
             }
-            // In a terminal, as Ghostty does: ⌘⌫ deletes to the start of the line (Ctrl+U),
-            // ⌘← / ⌘→ jump to its start / end (Ctrl+A / Ctrl+E). Arrow keys also carry the
-            // function and keypad flags, so only the four usual modifiers are compared.
-            let keys: [UInt16: UInt8] = [51: 0x15, 123: 0x01, 124: 0x05]
-            if mods.intersection([.command, .shift, .option, .control]) == .command, let byte = keys[event.keyCode],
+            // ⌘⌫ in a terminal: delete to the start of the line (Ctrl+U), as Ghostty does.
+            if mods == .command, event.keyCode == 51,
                let terminal = event.window?.firstResponder as? DeskTerminalView {
-                MainActor.assumeIsolated { terminal.send(data: [byte]) }
+                MainActor.assumeIsolated { terminal.send(data: [0x15]) }
                 return nil
             }
             // ⌘W closes the open tab (asking keep or stop), not the window.
