@@ -455,8 +455,9 @@ struct SessionRow: View {
                     Image(systemName: "terminal").font(.system(size: 10))
                         .foregroundStyle(model.isWorking(session.id) ? UI.accent : UI.dim)
                         .help("Open in another terminal (pid \(running.pid ?? 0)) — close it there to open it here")
+                } else if model.jobRunning.contains(session.id) {
+                    JobMark()
                 } else if running != nil {
-                    if model.jobRunning.contains(session.id) { JobMark() }
                     Circle().fill(model.isWorking(session.id) ? UI.accent : Color.green.opacity(0.7))
                         .frame(width: 6, height: 6)
                         .help("Running in the background")
@@ -596,9 +597,11 @@ struct ShellToggle: View {
 /// Working: a spinning ring. Waiting for you: a solid orange dot. Idle: a hollow gray dot.
 /// The turn is over, but a background job the session started is still running.
 struct JobMark: View {
+    var yourTurn = false
     var body: some View {
-        Image(systemName: "clock").font(.system(size: 9)).foregroundStyle(UI.dim)
-            .help("A background job is running")
+        Image(systemName: "clock").font(.system(size: 9, weight: yourTurn ? .semibold : .regular))
+            .foregroundStyle(yourTurn ? UI.accent : UI.dim)
+            .help(yourTurn ? "Finished — waiting for you; a background job is still running" : "A background job is running")
     }
 }
 
@@ -607,16 +610,12 @@ struct TabStatus: View {
     let sessionId: String
 
     var body: some View {
-        HStack(spacing: 3) {
-            if model.jobRunning.contains(sessionId) { JobMark() }
-            mark
-        }
-    }
-
-    @ViewBuilder private var mark: some View {
+        // One mark per tab: the clock stands in for the dot while a job is running.
         Group {
             if model.isWorking(sessionId) {
                 Spinner().help("Working")
+            } else if model.jobRunning.contains(sessionId) {
+                JobMark(yourTurn: model.waiting.contains(sessionId))
             } else if model.waiting.contains(sessionId) {
                 Circle().fill(UI.accent).frame(width: 7, height: 7)
                     .help("Finished — waiting for you")
