@@ -1,5 +1,5 @@
-// App icon, drawn in code: a warm dark rounded square holding a tiny Claude Desk window
-// (sidebar, tabs with the open one in orange, a prompt).
+// App icon, drawn in code: a warm dark rounded square with an owl peeking over a session window,
+// keeping watch over your sessions.
 import AppKit
 
 enum AppIcon {
@@ -27,31 +27,44 @@ enum AppIcon {
             NSGradient(starting: Theme.hex(0x34332f), ending: Theme.hex(0x1f1e1d))!
                 .draw(in: NSBezierPath(roundedRect: body, xRadius: 185 * s, yRadius: 185 * s), angle: -90)
 
-            // Sidebar with session rows; the top one is live (orange dot).
-            fill(rect(170, 200, 190, 624), Theme.hex(0x1a1918), radius: 28)
-            for (i, width) in [130, 110, 140, 95, 120].enumerated() {
-                let y = 250 + CGFloat(i) * 74
-                fill(rect(200, y, CGFloat(width), 22), Theme.hex(i == 0 ? 0xfaf9f5 : 0x6f6d66), radius: 11)
+            func oval(_ r: NSRect, _ color: NSColor) { color.setFill(); NSBezierPath(ovalIn: r).fill() }
+            func triangle(_ a: NSPoint, _ b: NSPoint, _ c: NSPoint, _ color: NSColor) {
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: a.x * s, y: a.y * s))
+                path.line(to: NSPoint(x: b.x * s, y: b.y * s))
+                path.line(to: NSPoint(x: c.x * s, y: c.y * s))
+                path.close()
+                color.setFill()
+                path.fill()
             }
-            fill(rect(320, 248, 26, 26), Theme.accent, radius: 13)
+            let brown = Theme.hex(0x8a5a3c), ink = Theme.hex(0x1f1e1d)
 
-            // Tabs: the open one in orange.
-            fill(rect(390, 200, 150, 56), Theme.accent, radius: 16)
-            fill(rect(556, 200, 130, 56), Theme.hex(0x3a3936), radius: 16)
-            fill(rect(702, 200, 120, 56), Theme.hex(0x3a3936), radius: 16)
+            // An owl keeping watch over a session: ear tufts, head, big eyes, orange beak.
+            triangle(NSPoint(x: 360, y: 300), NSPoint(x: 400, y: 200), NSPoint(x: 450, y: 290), brown)
+            triangle(NSPoint(x: 574, y: 290), NSPoint(x: 624, y: 200), NSPoint(x: 664, y: 300), brown)
+            oval(rect(340, 240, 344, 320), brown)
+            oval(rect(372, 320, 140, 140), Theme.foreground)
+            oval(rect(512, 320, 140, 140), Theme.foreground)
+            oval(rect(410, 360, 64, 64), ink)
+            oval(rect(550, 360, 64, 64), ink)
+            oval(rect(432, 370, 18, 18), Theme.foreground)   // a glint in each eye
+            oval(rect(572, 370, 18, 18), Theme.foreground)
+            triangle(NSPoint(x: 492, y: 450), NSPoint(x: 532, y: 450), NSPoint(x: 512, y: 490), Theme.accent)
 
-            // Session area with a prompt: orange chevron, cream cursor.
-            fill(rect(390, 280, 464, 544), Theme.hex(0x141312), radius: 28)
+            // The session window it's peeking over: orange prompt, cream cursor; wings on the edge.
+            fill(rect(220, 500, 584, 330), Theme.hex(0x141312), radius: 48)
             let chevron = NSBezierPath()
-            chevron.move(to: NSPoint(x: 450 * s, y: 470 * s))
-            chevron.line(to: NSPoint(x: 560 * s, y: 552 * s))
-            chevron.line(to: NSPoint(x: 450 * s, y: 634 * s))
-            chevron.lineWidth = 46 * s
+            chevron.move(to: NSPoint(x: 290 * s, y: 600 * s))
+            chevron.line(to: NSPoint(x: 372 * s, y: 655 * s))
+            chevron.line(to: NSPoint(x: 290 * s, y: 710 * s))
+            chevron.lineWidth = 34 * s
             chevron.lineCapStyle = .round
             chevron.lineJoinStyle = .round
             Theme.accent.setStroke()
             chevron.stroke()
-            fill(rect(600, 610, 150, 44), Theme.foreground, radius: 22)
+            fill(rect(410, 690, 110, 34), Theme.foreground, radius: 17)
+            oval(rect(340, 470, 90, 64), brown)
+            oval(rect(594, 470, 90, 64), brown)
             return true
         }
     }
