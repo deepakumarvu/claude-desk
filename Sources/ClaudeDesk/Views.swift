@@ -453,10 +453,11 @@ struct SessionRow: View {
                 } else if let running, running.kind == "interactive" {
                     // Open in a plain terminal (e.g. Ghostty): Claude Desk can't attach to it.
                     Image(systemName: "terminal").font(.system(size: 10))
-                        .foregroundStyle(running.status == "busy" ? UI.accent : UI.dim)
+                        .foregroundStyle(model.isWorking(session.id) ? UI.accent : UI.dim)
                         .help("Open in another terminal (pid \(running.pid ?? 0)) — close it there to open it here")
-                } else if let running {
-                    Circle().fill(running.status == "busy" ? UI.accent : Color.green.opacity(0.7))
+                } else if running != nil {
+                    if model.jobRunning.contains(session.id) { JobMark() }
+                    Circle().fill(model.isWorking(session.id) ? UI.accent : Color.green.opacity(0.7))
                         .frame(width: 6, height: 6)
                         .help("Running in the background")
                 }
@@ -593,13 +594,28 @@ struct ShellToggle: View {
 }
 
 /// Working: a spinning ring. Waiting for you: a solid orange dot. Idle: a hollow gray dot.
+/// The turn is over, but a background job the session started is still running.
+struct JobMark: View {
+    var body: some View {
+        Image(systemName: "clock").font(.system(size: 9)).foregroundStyle(UI.dim)
+            .help("A background job is running")
+    }
+}
+
 struct TabStatus: View {
     @EnvironmentObject var model: DeskModel
     let sessionId: String
 
     var body: some View {
+        HStack(spacing: 3) {
+            if model.jobRunning.contains(sessionId) { JobMark() }
+            mark
+        }
+    }
+
+    @ViewBuilder private var mark: some View {
         Group {
-            if model.running[sessionId]?.status == "busy" {
+            if model.isWorking(sessionId) {
                 Spinner().help("Working")
             } else if model.waiting.contains(sessionId) {
                 Circle().fill(UI.accent).frame(width: 7, height: 7)

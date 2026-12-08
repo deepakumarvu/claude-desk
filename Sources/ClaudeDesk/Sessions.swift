@@ -47,6 +47,24 @@ enum Claude {
     static let projects = home.appendingPathComponent(".claude/projects")
     static let devFolder = home.appendingPathComponent("Desktop/dev").path
 
+    /// Whether the session's last turn has ended. Claude reports a session as busy while a background
+    /// job it started is still running (a watch loop, a server), even after its turn is over.
+    static func turnEnded(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
+        let tail = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+        for line in tail.split(separator: "\n").reversed() {
+            guard let record = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let type = record["type"] as? String else { continue }
+            if type == "user" || type == "assistant" { return false }
+            if type == "system", let sub = record["subtype"] as? String,
+               sub == "turn_duration" || sub == "stop_hook_summary" { return true }
+        }
+        return false
+    }
+
     /// Runs a command in a login shell, so PATH matches a terminal tab. Returns stdout.
     @discardableResult
     static func shell(_ command: String, in directory: String? = nil) -> String {

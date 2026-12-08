@@ -211,18 +211,28 @@ final class DeskModel: ObservableObject {
     /// Last message time per session at the previous check, to catch turns shorter than one check.
     private var lastActivity: [String: Date] = [:]
 
+    /// Sessions whose turn is over but that still have a background job running (Claude calls them busy).
+    @Published var jobRunning: Set<String> = []
+
+    /// Claude is working on a turn right now (not just a job left running).
+    func isWorking(_ id: String) -> Bool { running[id]?.status == "busy" && !jobRunning.contains(id) }
+
     private func setRunning(_ list: [RunningSession]) {
-        let before = running
+        let wasWorking = Set(running.keys.filter(isWorking))
         running = Dictionary(list.compactMap { r in r.sessionId.map { ($0, r) } }, uniquingKeysWith: { a, _ in a })
+        let files = Dictionary(sessions.map { ($0.id, $0.file) }, uniquingKeysWith: { a, _ in a })
+        jobRunning = Set(running.filter { $0.value.status == "busy" }.keys.filter { id in
+            files[id].map(Claude.turnEnded) ?? false
+        })
         let activity = Dictionary(sessions.map { ($0.id, $0.modified) }, uniquingKeysWith: { a, _ in a })
         for (id, now) in running where now.kind == "background" {
-            if now.status == "busy" {
+            if isWorking(id) {
                 waiting.remove(id)
                 continue
             }
             // The turn ended since the last check: it was busy then, or (a turn shorter than one check)
             // it was idle both times but wrote new messages in between.
-            let wasBusy = before[id]?.status == "busy"
+            let wasBusy = wasWorking.contains(id)
             let wroteSince = lastActivity[id].map { old in activity[id].map { $0 > old } ?? false } ?? false
             let watching = NSApp.isActive && selectedTab?.sessionId == id
             if (wasBusy || wroteSince), !watching, !waiting.contains(id) {

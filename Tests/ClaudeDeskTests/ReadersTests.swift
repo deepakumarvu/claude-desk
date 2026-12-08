@@ -253,3 +253,27 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(groups.map(\.files) == [["/other/z.md"], ["/w/app/a/c.swift", "/w/app/a/README.md"], ["/w/app/x.txt"], ["/w/app/b/README.md"]])
     }
 }
+
+@Suite struct TurnEndedTests {
+    private func file(_ lines: [String]) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jsonl")
+        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    @Test(arguments: [
+        // The turn's end marker after the last message: over, even if Claude still calls it busy.
+        (["{\"type\":\"assistant\"}", "{\"type\":\"system\",\"subtype\":\"stop_hook_summary\"}",
+          "{\"type\":\"system\",\"subtype\":\"turn_duration\"}"], true),
+        // Records that aren't messages after the marker don't reopen it.
+        (["{\"type\":\"system\",\"subtype\":\"turn_duration\"}", "{\"type\":\"data-flow-records\"}"], true),
+        // A message after the marker (a job finished and woke Claude up): working again.
+        (["{\"type\":\"system\",\"subtype\":\"turn_duration\"}", "{\"type\":\"user\"}"], false),
+        // Mid-turn: tool calls going on.
+        (["{\"type\":\"user\"}", "{\"type\":\"assistant\"}"], false),
+    ])
+    func turnEnded(lines: [String], ended: Bool) throws {
+        let url = try file(lines); defer { try? FileManager.default.removeItem(at: url) }
+        #expect(Claude.turnEnded(url) == ended)
+    }
+}
