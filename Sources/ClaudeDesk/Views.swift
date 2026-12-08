@@ -168,6 +168,18 @@ struct ShellAndDetails: View {
     var body: some View {
         VStack(spacing: 0) {
             if tab.showShell, let shell = tab.shell {
+                HStack(spacing: 8) {
+                    Image(systemName: "terminal").foregroundStyle(UI.dim)
+                    Text("Terminal")
+                    Text((tab.cwd as NSString).lastPathComponent).foregroundStyle(UI.dim).lineLimit(1)
+                    Spacer()
+                    Button { tab.toggleShell() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                        .buttonStyle(.plain).foregroundStyle(UI.dim).help("Hide the terminal (⌘\\); it keeps running")
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(UI.tabBar)
+                .overlay(alignment: .bottom) { Rectangle().fill(UI.border).frame(height: 1) }
                 TerminalHost(view: shell)
                     .padding(.leading, 6)
                     .frame(height: model.shellHeight)
@@ -181,6 +193,11 @@ struct ShellAndDetails: View {
 }
 
 /// A 1-pixel line you can drag to resize the view next to it.
+extension View {
+    /// Scrolls when taller than the space it gets, instead of pushing its neighbours off screen.
+    func scrollIn() -> some View { ScrollView(.vertical) { self } }
+}
+
 struct DragDivider: View {
     let axis: Axis
     @Binding var size: CGFloat
@@ -604,10 +621,10 @@ struct RightPanel: View {
             } else {
                 Text("Open a session to see its details").foregroundStyle(UI.dim)
             }
-            Spacer()
         }
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .scrollIn()
         .background(UI.panel)
     }
 }

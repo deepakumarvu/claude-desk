@@ -105,6 +105,8 @@ final class DeskModel: ObservableObject {
                 }
                 self.restoring = false
                 self.selectedTabId = self.tabs.first { $0.sessionId == workspace.selected }?.id ?? self.tabs.first?.id
+                // `--shell` opens the side terminal of the selected tab (for checking the layout).
+                if CommandLine.arguments.contains("--shell") { self.selectedTab?.toggleShell() }
             }
         }
     }
