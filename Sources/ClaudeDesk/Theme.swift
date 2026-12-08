@@ -1,12 +1,16 @@
-// Ghostty's "Aura" theme (Ghostty.app/Contents/Resources/ghostty/themes/Aura), so sessions look
-// the same here as in Ghostty.
+// Colors: Claude's warm dark look for the app and the terminal background; the terminal's 16 ANSI
+// colors are Ghostty's "Aura" theme, so Claude Code's own colors look as they do in Ghostty.
 import AppKit
 import SwiftTerm
 
 enum Theme {
-    static let background = hex(0x15141b)
-    static let foreground = hex(0xedecee)
-    static let accent = hex(0xa277ff)
+    static let background = hex(0x262624)   // middle area and terminal
+    static let sidebar = hex(0x1f1e1d)      // side columns, tab bar
+    static let border = hex(0x3a3936)
+    static let selected = hex(0x3a3936)
+    static let foreground = hex(0xfaf9f5)
+    static let dim = hex(0x9c9a92)
+    static let accent = hex(0xd97757)       // Claude orange
 
     static let palette: [UInt32] = [
         0x110f18, 0xff6767, 0x61ffca, 0xffca85, 0xa277ff, 0xa277ff, 0x61ffca, 0xedecee,

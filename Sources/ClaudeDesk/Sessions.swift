@@ -15,6 +15,14 @@ struct SessionDetails {
     var model: String?
     var contextTokens: Int?
     var editedFiles: [String] = []
+    var artifacts: [Artifact] = []
+}
+
+/// A page the session published to claude.ai (claude-artifacts tool).
+struct Artifact: Hashable {
+    let slug: String
+    let title: String
+    let url: String
 }
 
 struct RunningSession: Decodable {
@@ -104,10 +112,30 @@ enum Claude {
         return info
     }
 
+    nonisolated(unsafe) private static var detailsCache: [String: (Date, SessionDetails)] = [:]
+
+    /// Reads the whole transcript (files and pages from early in a long session count too); cached until it changes.
     static func details(of file: URL) -> SessionDetails {
+        let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        cacheLock.lock()
+        let hit = detailsCache[file.path]
+        cacheLock.unlock()
+        if let hit, hit.0 == modified { return hit.1 }
+        let details = readDetails(file)
+        cacheLock.lock()
+        detailsCache[file.path] = (modified, details)
+        cacheLock.unlock()
+        return details
+    }
+
+    private static func readDetails(_ file: URL) -> SessionDetails {
         var details = SessionDetails()
         var seen = Set<String>()
-        for record in records(tail(file, bytes: 4_000_000)) {
+        var publishCalls = Set<String>()        // tool_use ids of artifact publishes
+        var artifacts: [String: Artifact] = [:] // by slug; the latest title wins
+        var order: [String] = []
+        let data = (try? Data(contentsOf: file, options: .alwaysMapped)) ?? Data()
+        for record in records(data) {
             guard let message = record["message"] as? [String: Any] else { continue }
             if record["type"] as? String == "assistant", let usage = message["usage"] as? [String: Any] {
                 details.model = message["model"] as? String
@@ -115,14 +143,39 @@ enum Claude {
                     .compactMap { usage[$0] as? Int }.reduce(0, +)
             }
             for item in message["content"] as? [[String: Any]] ?? [] {
+                let name = item["name"] as? String ?? ""
+                if item["type"] as? String == "tool_use", name.hasPrefix("mcp__claude-artifacts__"),
+                   ["publish_version", "publish_files", "edit_version"].contains(where: name.hasSuffix),
+                   let id = item["id"] as? String {
+                    publishCalls.insert(id)
+                }
+                if item["type"] as? String == "tool_result", let id = item["tool_use_id"] as? String,
+                   publishCalls.contains(id), let page = publishedPage(item["content"]) {
+                    if artifacts[page.slug] == nil { order.append(page.slug) }
+                    artifacts[page.slug] = page
+                }
                 guard item["type"] as? String == "tool_use",
-                      ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(item["name"] as? String ?? ""),
+                      ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(name),
                       let path = (item["input"] as? [String: Any])?["file_path"] as? String,
                       seen.insert(path).inserted else { continue }
                 details.editedFiles.append(path)
             }
         }
+        details.artifacts = order.compactMap { artifacts[$0] }
         return details
+    }
+
+    /// A publish result is JSON text with slug, title and url.
+    private static func publishedPage(_ content: Any?) -> Artifact? {
+        let texts: [String]
+        if let text = content as? String { texts = [text] }
+        else { texts = (content as? [[String: Any]] ?? []).compactMap { $0["text"] as? String } }
+        for text in texts {
+            guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                  let slug = json["slug"] as? String, let url = json["url"] as? String else { continue }
+            return Artifact(slug: slug, title: json["title"] as? String ?? "Untitled page", url: url)
+        }
+        return nil
     }
 
     // MARK: - transcript reading

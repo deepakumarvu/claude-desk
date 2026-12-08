@@ -16,6 +16,7 @@ final class DeskModel: ObservableObject {
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
     @Published var showRightColumn = true { didSet { saveWorkspace() } }
+    @Published var previewPath: String?
     @Published var rightWidth: CGFloat = 340
     @Published var shellHeight: CGFloat = 380
     private var restoring = false
@@ -27,6 +28,7 @@ final class DeskModel: ObservableObject {
         // `ClaudeDesk --open <session id>` opens that session on launch; `--search <words>` fills the search box.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }
+        if let i = args.firstIndex(of: "--preview"), i + 1 < args.count { previewPath = args[i + 1] }
         let workspace = state.workspace ?? Workspace()
         rightWidth = workspace.rightWidth
         shellHeight = workspace.shellHeight
@@ -194,6 +196,7 @@ final class DeskModel: ObservableObject {
     // MARK: - tabs
 
     func select(_ tab: SessionTab) {
+        previewPath = nil
         selectedTabId = tab.id
         details = nil
         refresh()

@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import SwiftTerm
 import SwiftUI
 
@@ -22,6 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A SwiftPM binary isn't an .app bundle: ask for a Dock icon and focus explicitly.
         NSApp.setActivationPolicy(.regular)
+        NSApp.applicationIconImage = AppIcon.image()
+        // `ClaudeDesk --write-icon <file.png>` saves the icon (used to build the .app's icon file).
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--write-icon"), i + 1 < args.count {
+            AppIcon.writePNG(to: args[i + 1])
+            exit(0)
+        }
         NSApp.activate(ignoringOtherApps: true)
 
         // Debug hook: `kill -USR1 <pid>` writes the window to /tmp/claude-desk-snapshot.png.
@@ -42,6 +50,14 @@ enum Snapshot {
     static func save() {
         guard let window = NSApp.windows.first(where: \.isVisible), let view = window.contentView else { return }
         // A layer snapshot can't see Metal drawing: draw terminals with CoreGraphics for a moment.
+        // The preview (a web view) draws in another process: ask it for its own picture.
+        if let web = allSubviews(of: view).compactMap({ $0 as? WKWebView }).first {
+            web.takeSnapshot(with: nil) { image, _ in
+                guard let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                      let png = rep.representation(using: .png, properties: [:]) else { return }
+                try? png.write(to: URL(fileURLWithPath: "/tmp/claude-desk-preview.png"))
+            }
+        }
         let terminals = allSubviews(of: view).compactMap { $0 as? TerminalView }
         terminals.forEach { try? $0.setUseMetal(false); $0.needsDisplay = true }
         view.displayIfNeeded()

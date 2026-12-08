@@ -3,13 +3,13 @@
 import SwiftUI
 
 enum UI {
-    static let sidebar = Color(white: 0.105)
-    static let panel = Color(white: 0.105)
-    static let tabBar = Color(white: 0.085)
-    static let border = Color(white: 0.2)
-    static let text = Color(white: 0.92)
-    static let dim = Color(white: 0.55)
-    static let selected = Color(white: 0.2)
+    static let sidebar = Color(nsColor: Theme.sidebar)
+    static let panel = Color(nsColor: Theme.sidebar)
+    static let tabBar = Color(nsColor: Theme.sidebar)
+    static let border = Color(nsColor: Theme.border)
+    static let text = Color(nsColor: Theme.foreground)
+    static let dim = Color(nsColor: Theme.dim)
+    static let selected = Color(nsColor: Theme.selected)
     static let accent = Color(nsColor: Theme.accent)
 }
 
@@ -24,7 +24,10 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     TabStrip()
-                    if let tab = model.selectedTab {
+                    if let path = model.previewPath {
+                        // A file opens full width over the session; × or picking a tab goes back.
+                        PreviewColumn(path: path)
+                    } else if let tab = model.selectedTab {
                         TerminalHost(view: tab.terminal)
                             .padding(.leading, 8)
                             .background(Color(nsColor: Theme.background))
@@ -504,12 +507,46 @@ struct RightPanel: View {
                     let files = model.details?.editedFiles ?? []
                     if files.isEmpty { Text("No files changed").foregroundStyle(UI.dim) }
                     ForEach(files.reversed(), id: \.self) { path in
-                        Button { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } label: {
+                        Button { model.previewPath = path } label: {
                             PanelLine(icon: "chevron.left.forwardslash.chevron.right",
                                       text: (path as NSString).lastPathComponent)
+                                .foregroundStyle(model.previewPath == path ? UI.accent : UI.text)
                         }
                         .buttonStyle(.plain)
                         .help(path)
+                        .contextMenu {
+                            Button("Preview") { model.previewPath = path }
+                            Button("Open in its app") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                            Button("Copy path") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(path, forType: .string)
+                            }
+                        }
+                    }
+                }
+                let artifacts = model.details?.artifacts ?? []
+                if !artifacts.isEmpty {
+                    PanelSection("Artifacts") {
+                        ForEach(artifacts.reversed(), id: \.self) { page in
+                            Button { NSWorkspace.shared.open(URL(string: page.url)!) } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "sparkles.rectangle.stack").foregroundStyle(UI.dim).frame(width: 16)
+                                    Text(page.title).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(UI.dim)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help(page.url)
+                            .contextMenu {
+                                Button("Open in browser") { NSWorkspace.shared.open(URL(string: page.url)!) }
+                                Button("Copy link") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(page.url, forType: .string)
+                                }
+                            }
+                        }
                     }
                 }
             } else {
