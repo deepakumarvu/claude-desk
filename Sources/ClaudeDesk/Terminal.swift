@@ -12,9 +12,8 @@ final class DeskTerminalView: LocalProcessTerminalView {
 
     /// Makes Claude redraw the whole screen: shrink the window size by one row, then put it back.
     /// Each change sends SIGWINCH, and Claude repaints everything (including the input box) for the real size.
-    // A hidden tab's GPU surface isn't drawn again on its own when shown (an idle session sends nothing new),
-    // so it came back blank. Rebuild the surface: it draws the whole screen from what the terminal holds.
-    // This is local only; Claude isn't asked to repaint, so nothing jumps.
+    // Showing a hidden tab: rebuild its GPU surface so it draws the whole screen from what the terminal
+    // holds, in case nothing new arrives (an idle session). Local only; Claude isn't asked to repaint.
     override func viewDidUnhide() {
         super.viewDidUnhide()
         guard window != nil else { return }

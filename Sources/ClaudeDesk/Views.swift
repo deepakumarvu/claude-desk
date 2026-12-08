@@ -79,9 +79,10 @@ struct SessionPane: View {
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
         } else {
+            // Hidden tabs draw nothing at all, background included, or the top one covers the shown tab.
             TerminalHost(view: tab.terminal, visible: visible)
                 .padding(.leading, 8)
-                .background(Color(nsColor: Theme.background))
+                .background(visible ? Color(nsColor: Theme.background) : .clear)
                 .allowsHitTesting(visible)
         }
     }
