@@ -6,6 +6,29 @@ sessions, VS Code-style tabs, and the real `claude` CLI in each tab.
 Every session runs as a Claude Code **background session** (`claude --bg`), and a tab only attaches to it
 (`claude attach`). Closing a tab or quitting the app leaves the session, and anything it started, running.
 
+## Why
+
+Working in the Claude Code CLI with several sessions at once, these were missing:
+
+- **No overview.** Sessions live in terminal tabs. You can't see at a glance which are running, which are done and
+  waiting for you, or what each one was about.
+- **No pinning, no projects.** Sessions group by the folder they started in. When most work starts in one folder,
+  everything lands in one long list.
+- **Forks are lost.** A fork shows up as just another session, not under the one it came from.
+- **Closing a tab ends the session**, along with anything it was running.
+
+The other options each fell short:
+
+- **The Claude desktop app** has a session sidebar, but it isn't the CLI: your hooks, status line, `!` commands and
+  keybindings don't come along. It also has no named projects or fork tree.
+- **Terminal multiplexers** (tmux, Zellij) can split panes, but a session list beside the tabs had to be held
+  together with scripts, and it felt fragile.
+- **Terminal apps built for agents** add a sidebar, but they're another terminal wrapped around the CLI, not a view of
+  your Claude sessions.
+
+Claude Desk keeps the real CLI in every tab and adds the missing layer around it: live and pinned sessions, named
+projects, fork trees, and sessions that keep running when you close the tab or the app.
+
 ## Features
 
 - **Sidebar**
