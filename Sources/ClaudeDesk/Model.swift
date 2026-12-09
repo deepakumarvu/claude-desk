@@ -664,6 +664,12 @@ final class DeskModel: ObservableObject {
         }
         tabs.insert(tab, at: min(index ?? tabs.count, tabs.count))
         select(tab)
+        // A new tab's terminal takes the keyboard as it is added, but SwiftUI can hand focus to the
+        // sidebar search after that (⌘N landed there). Take it again once the tab is on screen.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak tab] in
+            guard let self, let tab, self.selectedTabId == tab.id, !self.quickOpen else { return }
+            tab.terminal.window?.makeFirstResponder(tab.terminal)
+        }
     }
 
     private func removeTab(_ tab: SessionTab) {
