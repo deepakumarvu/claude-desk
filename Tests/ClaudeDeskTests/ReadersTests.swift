@@ -326,3 +326,25 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskModel.matchLevel(["export", "zebra"], in: levels) == nil)
     }
 }
+
+@Suite struct StatusMarkTests {
+    typealias Mark = DeskModel.StatusMark
+
+    @Test(arguments: [
+        ("busy", false, false, Mark.working),                 // mid-turn
+        ("busy", true, false, Mark.job(yourTurn: false)),     // turn over, a background job still running
+        ("busy", true, true, Mark.job(yourTurn: true)),
+        ("waiting", false, false, Mark.asking),               // stopped on a permission prompt
+        ("waiting", false, true, Mark.asking),                // asking wins over "your turn"
+        ("idle", false, true, Mark.yourTurn),
+        ("idle", false, false, Mark.idle),
+        ("something-new", false, false, Mark.idle),           // an unknown word never spins
+    ])
+    func mark(_ status: String, _ turnEnded: Bool, _ yourTurn: Bool, _ expected: Mark) {
+        #expect(DeskModel.mark(status: status, turnEnded: turnEnded, yourTurn: yourTurn) == expected)
+    }
+
+    @Test func notRunningHasNoMark() {
+        #expect(DeskModel.mark(status: nil, turnEnded: false, yourTurn: true) == nil)
+    }
+}

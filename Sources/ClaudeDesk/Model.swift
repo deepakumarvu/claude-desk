@@ -257,10 +257,27 @@ final class DeskModel: ObservableObject {
     }
 
     /// Claude is working on a turn right now (not just a job left running).
-    func isWorking(_ id: String) -> Bool { running[id]?.status == "busy" && !jobRunning.contains(id) }
+    enum StatusMark: Equatable { case working, asking, job(yourTurn: Bool), yourTurn, idle }
 
-    /// Stopped mid-turn on a permission prompt (Claude reports "waiting", not "idle").
-    func isAsking(_ id: String) -> Bool { running[id]?.status == "waiting" }
+    /// The one mark a running session gets, from what Claude reports plus the transcript:
+    /// "busy" with the turn still going is working; "busy" after the turn ended is a background job
+    /// it left running; "waiting" is a permission prompt; anything else is idle (or your turn).
+    /// nil when the session isn't running.
+    nonisolated static func mark(status: String?, turnEnded: Bool, yourTurn: Bool) -> StatusMark? {
+        switch status {
+        case nil: return nil
+        case "busy": return turnEnded ? .job(yourTurn: yourTurn) : .working
+        case "waiting": return .asking
+        default: return yourTurn ? .yourTurn : .idle
+        }
+    }
+
+    func mark(_ id: String) -> StatusMark? {
+        Self.mark(status: running[id]?.status, turnEnded: jobRunning.contains(id), yourTurn: waiting.contains(id))
+    }
+
+    func isWorking(_ id: String) -> Bool { mark(id) == .working }
+    func isAsking(_ id: String) -> Bool { mark(id) == .asking }
 
     private func setRunning(_ list: [RunningSession]) {
         let wasWorking = Set(running.keys.filter(isWorking))

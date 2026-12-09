@@ -619,18 +619,19 @@ struct TabStatus: View {
     var body: some View {
         // One mark per tab: the clock stands in for the dot while a job is running.
         Group {
-            if model.isWorking(sessionId) {
+            switch model.mark(sessionId) ?? .idle {
+            case .working:
                 Spinner().help("Working")
-            } else if model.isAsking(sessionId) {
+            case .asking:
                 Image(systemName: "hand.raised.fill").font(.system(size: 13)).foregroundStyle(UI.accent)
                     .frame(width: 14, height: 14)
                     .help("Asking for your permission")
-            } else if model.jobRunning.contains(sessionId) {
-                JobMark(yourTurn: model.waiting.contains(sessionId))
-            } else if model.waiting.contains(sessionId) {
+            case .job(let yourTurn):
+                JobMark(yourTurn: yourTurn)
+            case .yourTurn:
                 Circle().fill(UI.accent).frame(width: 7, height: 7)
                     .help("Finished — waiting for you")
-            } else {
+            case .idle:
                 Circle().stroke(UI.dim, lineWidth: 1).frame(width: 7, height: 7)
                     .help("Idle")
             }
