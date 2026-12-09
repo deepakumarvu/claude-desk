@@ -72,13 +72,17 @@ struct DeskState: Codable {
     /// One copy of the app at a time: two would each save their own copy of this file over the other's.
     /// The lock sits next to the state file and is let go when the process ends, crash included.
     static func claimOrQuit() {
-        let fd = open(file.path + ".lock", O_CREAT | O_RDWR, 0o644)
+        // O_CLOEXEC: the shells the app starts must not inherit the lock. One did (an ssh-agent started by
+        // ~/.zshrc in the side terminal), kept it after the app quit, and every later launch quit at once.
+        let fd = open(file.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
         if fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 { return }   // kept open for the life of the process
-        // Another copy holds it: bring that one forward and leave.
+        // Another copy holds it: bring that one forward and leave. If no copy is running, something
+        // else is holding the lock by mistake: start anyway rather than never.
         let me = ProcessInfo.processInfo.processIdentifier
-        NSWorkspace.shared.runningApplications
-            .first { $0.processIdentifier != me && $0.executableURL?.lastPathComponent == "ClaudeDesk" }?
-            .activate()
+        guard let other = NSWorkspace.shared.runningApplications
+            .first(where: { $0.processIdentifier != me && $0.executableURL?.lastPathComponent == "ClaudeDesk" })
+        else { return }
+        other.activate()
         exit(0)
     }
 
