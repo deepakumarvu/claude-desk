@@ -35,6 +35,8 @@ final class DeskModel: ObservableObject {
     @Published var searchPick = 0
     /// The sidebar row picked with ↑/↓ while the search box is empty (a session id).
     @Published var listPick: String?
+    /// Background sessions still on the version they started with after an update: id → that version.
+    @Published var oldVersions: [String: String] = [:]
     /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
     var dragging: String?
     @Published var rightWidth: CGFloat = 340
@@ -306,6 +308,13 @@ final class DeskModel: ObservableObject {
             }
         }
         lastActivity = activity
+        let installed = Claude.installedBinary()
+        oldVersions = running.reduce(into: [:]) { result, entry in
+            guard entry.value.kind == "background", let pid = entry.value.pid, let installed,
+                  let binary = Claude.binary(of: pid),
+                  let old = Claude.oldVersion(running: binary, installed: installed) else { return }
+            result[entry.key] = old
+        }
         waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
     }
 
@@ -616,6 +625,21 @@ final class DeskModel: ObservableObject {
         Task.detached {
             Claude.shell("claude stop \(short)")
             await MainActor.run { self.refresh() }
+        }
+    }
+
+    /// Stop a session still on an old Claude version and resume it on the installed one, in the same
+    /// tab position. The conversation is kept; only the process is new.
+    func restartOnNewVersion(_ session: SessionInfo) {
+        guard let short = running[session.id]?.id else { return }
+        let index = tabs.firstIndex { $0.sessionId == session.id }
+        tabs.filter { $0.sessionId == session.id }.forEach(close)
+        message = "Restarting on the new version…"
+        Task.detached {
+            Claude.shell("claude stop \(short)")
+            await MainActor.run {
+                self.startAndAttach(resuming: session.id, title: self.title(session), cwd: session.cwd, at: index)
+            }
         }
     }
 

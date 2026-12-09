@@ -348,3 +348,19 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskModel.mark(status: nil, turnEnded: false, yourTurn: true) == nil)
     }
 }
+
+@Suite struct OldVersionTests {
+    let v = "/Users/me/.local/share/claude/versions/"
+
+    @Test func olderRunningVersionIsNamed() {
+        #expect(Claude.oldVersion(running: v + "2.1.339", installed: v + "2.1.340") == "2.1.339")
+    }
+
+    @Test(arguments: [
+        ("/Users/me/.local/share/claude/versions/2.1.340", "/Users/me/.local/share/claude/versions/2.1.340"),  // up to date
+        ("/opt/homebrew/Cellar/claude/2.1.339/bin/claude", "/Users/me/.local/share/claude/versions/2.1.340"), // not a versioned install
+    ])
+    func noMark(_ running: String, _ installed: String) {
+        #expect(Claude.oldVersion(running: running, installed: installed) == nil)
+    }
+}

@@ -96,6 +96,31 @@ enum Claude {
     }
 
     /// Starts a background session (new, resuming `sessionId`, or forking it) and returns its short id.
+    /// The Claude binary a process runs (a versioned file, e.g. …/claude/versions/2.1.339).
+    static func binary(of pid: Int) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(Int32(pid), &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(cString: buffer)
+    }
+
+    /// The binary `claude` points at now: after an update, the new version.
+    static func installedBinary() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            .first { FileManager.default.fileExists(atPath: $0) }
+            .map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+    }
+
+    /// The version a running session is stuck on when a newer one is installed, else nil.
+    /// Only versioned installs (…/versions/<v>) are compared, so other setups never get a false mark.
+    nonisolated static func oldVersion(running: String, installed: String) -> String? {
+        let a = URL(fileURLWithPath: running), b = URL(fileURLWithPath: installed)
+        guard a.deletingLastPathComponent().lastPathComponent == "versions",
+              b.deletingLastPathComponent().lastPathComponent == "versions",
+              a.lastPathComponent != b.lastPathComponent else { return nil }
+        return a.lastPathComponent
+    }
+
     static func startBackground(resuming sessionId: String?, fork: Bool = false, in directory: String) -> String? {
         var flags = sessionId.map { " --resume \($0)" } ?? ""
         if fork { flags += " --fork-session" }

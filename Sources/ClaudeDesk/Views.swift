@@ -442,6 +442,10 @@ struct SessionRow: View {
                         .padding(.horizontal, 5).background(Capsule().fill(UI.border))
                         .help("\(forkCount) hidden fork\(forkCount == 1 ? "" : "s")")
                 }
+                if let old = model.oldVersions[session.id] {
+                    Image(systemName: "arrow.up.circle").font(.system(size: 10)).foregroundStyle(UI.dim)
+                        .help("Still on Claude \(old); a newer version is installed. ⋯ → Restart on new version")
+                }
                 if model.isAsking(session.id) {
                     Text("Allow?").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.accent)
                         .padding(.horizontal, 6).padding(.vertical, 1)
@@ -512,6 +516,10 @@ struct SessionRow: View {
             }
             Divider()
             if running?.kind == "background" {
+                if let old = model.oldVersions[session.id] {
+                    Button("Restart on new version (now \(old))") { model.restartOnNewVersion(session) }
+                        .disabled(model.isWorking(session.id) || model.isAsking(session.id))
+                }
                 Button("Stop session") { model.stop(session) }
             }
             if running?.kind != "interactive" {
