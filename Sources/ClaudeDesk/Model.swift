@@ -12,7 +12,7 @@ final class DeskModel: ObservableObject {
     @Published var details: SessionDetails?
     @Published var branch: String?
     @Published var message: String?
-    @Published var search = "" { didSet { searchPick = 0 } }
+    @Published var search = "" { didSet { searchPick = 0; listPick = nil } }
     @Published var quickOpen = false {
         // Closing the ⌘P box removes its text field, which takes the keyboard with it. Hand it to the
         // shown session once the box is gone (a new tab focuses itself when its terminal is added).
@@ -33,6 +33,8 @@ final class DeskModel: ObservableObject {
     @Published var previewDiff = false
     /// Row picked with ↑/↓ in the sidebar search results.
     @Published var searchPick = 0
+    /// The sidebar row picked with ↑/↓ while the search box is empty (a session id).
+    @Published var listPick: String?
     /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
     var dragging: String?
     @Published var rightWidth: CGFloat = 340
@@ -448,6 +450,36 @@ final class DeskModel: ObservableObject {
     }
     @Published var recentLimit = 10
 
+    /// Recents as shown: the limit counts families, so a fork never gets cut off from its parent.
+    var shownRecents: (sessions: [SessionInfo], hidden: Int) {
+        let recents = looseSessions
+        let roots = recents.filter { root(of: $0.id) == $0.id }
+        let shown = Set(roots.prefix(recentLimit).map(\.id))
+        return (recents.filter { shown.contains(root(of: $0.id)) }, max(roots.count - recentLimit, 0))
+    }
+
+    /// A group's rows in the order the sidebar draws them: forks under their parent unless folded.
+    func treeOrder(_ group: [SessionInfo]) -> [SessionInfo] {
+        let ids = Set(group.map(\.id))
+        func walk(_ session: SessionInfo) -> [SessionInfo] {
+            let forks = state.meta(session.id).collapsed == true ? [] : group.filter { state.meta($0.id).parent == session.id }
+            return [session] + forks.flatMap(walk)
+        }
+        return group.filter { state.meta($0.id).parent.map { !ids.contains($0) } ?? true }.flatMap(walk)
+    }
+
+    /// Every session row on screen, top to bottom: pins, Live, open projects, Recents.
+    var sidebarOrder: [SessionInfo] {
+        let pinned = pins.flatMap { pin -> [SessionInfo] in
+            switch pin {
+            case .session(let id): return treeOrder(pinnedGroup(id))
+            case .project(let name): return state.projects[name]?.open == true ? treeOrder(sessions(inProject: name)) : []
+            }
+        }
+        let projects = otherProjects.filter { state.projects[$0]?.open == true }.flatMap { treeOrder(sessions(inProject: $0)) }
+        return pinned + treeOrder(liveSessions) + projects + treeOrder(shownRecents.sessions)
+    }
+
     /// Every session whose name, title, folder or id contains the search words.
     /// The old name that matched the search, when the current one didn't.
     func matchedPastTitle(_ session: SessionInfo) -> String? {
@@ -494,6 +526,7 @@ final class DeskModel: ObservableObject {
 
     func select(_ tab: SessionTab) {
         previewPath = nil
+        listPick = nil
         seen(tab.sessionId)
         selectedTabId = tab.id
         // The new tab's details straight away, on their own: the full refresh waits on `claude agents`
@@ -716,9 +749,23 @@ final class DeskModel: ObservableObject {
 
     /// ↑/↓ move through the sidebar search results and ⏎ opens the picked one, while the search box has the keyboard.
     private func searchKey(_ event: NSEvent) -> Bool {
-        guard !search.isEmpty, [125, 126, 36, 76].contains(event.keyCode),
+        guard [125, 126, 36, 76].contains(event.keyCode),
               let editor = event.window?.firstResponder as? NSTextView,
               (editor.delegate as? NSTextField)?.placeholderString == "Search sessions" else { return false }
+        // Nothing typed: ↑/↓ walk the sidebar's own rows, ⏎ opens the picked one.
+        if search.isEmpty {
+            let rows = sidebarOrder
+            let at = listPick.flatMap { id in rows.firstIndex { $0.id == id } }
+            switch event.keyCode {
+            case 125: if !rows.isEmpty { listPick = rows[min((at ?? -1) + 1, rows.count - 1)].id }
+            case 126: if !rows.isEmpty { listPick = rows[max((at ?? rows.count) - 1, 0)].id }
+            default:
+                guard let at else { return false }
+                listPick = nil
+                open(rows[at])
+            }
+            return true
+        }
         let results = searchResults
         guard !results.isEmpty else { return false }
         switch event.keyCode {

@@ -175,14 +175,11 @@ struct Sidebar: View {
                                     ForEach(model.otherProjects, id: \.self) { ProjectGroup(name: $0) }
                                 }
                                 SectionHeader("Recents")
-                                // The limit counts families, so a fork never gets cut off from its parent.
-                                let recents = model.looseSessions
-                                let roots = recents.filter { model.root(of: $0.id) == $0.id }
-                                let shown = Set(roots.prefix(model.recentLimit).map(\.id))
-                                SessionList(group: recents.filter { shown.contains(model.root(of: $0.id)) }, depth: 0)
-                                if roots.count > model.recentLimit {
+                                let recents = model.shownRecents
+                                SessionList(group: recents.sessions, depth: 0)
+                                if recents.hidden > 0 {
                                     Button { model.recentLimit += 20 } label: {
-                                        Text("Show more (\(roots.count - model.recentLimit))")
+                                        Text("Show more (\(recents.hidden))")
                                             .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                     .buttonStyle(RowButton())
@@ -480,7 +477,7 @@ struct SessionRow: View {
             .padding(.leading, CGFloat(depth) * 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(RowButton(selected: isSelected || picked))
+        .buttonStyle(RowButton(selected: isSelected || picked || model.listPick == session.id))
         .help(session.cwd)
         .onHover { hover = $0 }
         .contextMenu { menuItems }
