@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class DeskModel: ObservableObject {
     @Published var sessions: [SessionInfo] = [] { didSet { roots = nil } }
-    @Published var running: [String: RunningSession] = [:]   // by session id
+    @Published var running: [String: RunningSession] = [:] { didSet { updateOwl() } }   // by session id
     @Published var state = DeskState.load() { didSet { roots = nil } }
     @Published var tabs: [SessionTab] = [] { didSet { saveWorkspace() } }
     @Published var selectedTabId: UUID? { didSet { saveWorkspace() } }
@@ -50,7 +50,7 @@ final class DeskModel: ObservableObject {
 
     /// Background sessions that finished a turn while you weren't looking at them.
     @Published var waiting: Set<String> = [] {
-        didSet { NSApp.dockTile.badgeLabel = waiting.isEmpty ? nil : "\(waiting.count)" }
+        didSet { NSApp.dockTile.badgeLabel = waiting.isEmpty ? nil : "\(waiting.count)"; updateOwl() }
     }
 
     /// For the notification click handler in AppDelegate.
@@ -253,7 +253,7 @@ final class DeskModel: ObservableObject {
     private var lastActivity: [String: Date] = [:]
 
     /// Sessions whose turn is over but that still have a background job running (Claude calls them busy).
-    @Published var jobRunning: Set<String> = []
+    @Published var jobRunning: Set<String> = [] { didSet { updateOwl() } }
 
     func checkStatusSoon() {
         for delay in [0.6, 1.5, 3.0] {
@@ -287,6 +287,17 @@ final class DeskModel: ObservableObject {
     }
 
     func isWorking(_ id: String) -> Bool { mark(id) == .working }
+
+    /// The Dock owl is awake while a session works, runs a job, asks or waits for you; else it dozes.
+    private(set) var owlAwake: Bool?
+    func updateOwl() {
+        let awake = !waiting.isEmpty || running.keys.contains { id in
+            switch mark(id) { case .working, .asking, .job: return true; default: return false }
+        }
+        guard awake != owlAwake else { return }
+        owlAwake = awake
+        NSApp.applicationIconImage = AppIcon.image(awake: awake)
+    }
     func isAsking(_ id: String) -> Bool { mark(id) == .asking }
 
     private func setRunning(_ list: [RunningSession]) {

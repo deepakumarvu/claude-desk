@@ -1,9 +1,9 @@
 // App icon, drawn in code: a warm dark rounded square with an owl peeking over a session window,
-// keeping watch over your sessions.
+// keeping watch over your sessions. It dozes, eyes shut, while nothing is working or waiting for you.
 import AppKit
 
 enum AppIcon {
-    static func image(size: CGFloat = 1024) -> NSImage {
+    static func image(size: CGFloat = 1024, awake: Bool = true) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             let s = size / 1024
             func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect {
@@ -43,12 +43,35 @@ enum AppIcon {
             triangle(NSPoint(x: 360, y: 300), NSPoint(x: 400, y: 200), NSPoint(x: 450, y: 290), brown)
             triangle(NSPoint(x: 574, y: 290), NSPoint(x: 624, y: 200), NSPoint(x: 664, y: 300), brown)
             oval(rect(340, 240, 344, 320), brown)
-            oval(rect(372, 320, 140, 140), Theme.foreground)
-            oval(rect(512, 320, 140, 140), Theme.foreground)
-            oval(rect(410, 360, 64, 64), ink)
-            oval(rect(550, 360, 64, 64), ink)
-            oval(rect(432, 370, 18, 18), Theme.foreground)   // a glint in each eye
-            oval(rect(572, 370, 18, 18), Theme.foreground)
+            if awake {
+                oval(rect(372, 320, 140, 140), Theme.foreground)
+                oval(rect(512, 320, 140, 140), Theme.foreground)
+                oval(rect(410, 360, 64, 64), ink)
+                oval(rect(550, 360, 64, 64), ink)
+                oval(rect(432, 370, 18, 18), Theme.foreground)   // a glint in each eye
+                oval(rect(572, 370, 18, 18), Theme.foreground)
+            } else {
+                // Asleep: shut eyes (two curves) and a "z" drifting up.
+                func line(_ points: [(CGFloat, CGFloat)], width: CGFloat, curve: Bool = false) {
+                    let path = NSBezierPath()
+                    path.move(to: NSPoint(x: points[0].0 * s, y: points[0].1 * s))
+                    if curve {
+                        path.curve(to: NSPoint(x: points[2].0 * s, y: points[2].1 * s),
+                                   controlPoint1: NSPoint(x: points[1].0 * s, y: points[1].1 * s),
+                                   controlPoint2: NSPoint(x: points[1].0 * s, y: points[1].1 * s))
+                    } else {
+                        points.dropFirst().forEach { path.line(to: NSPoint(x: $0.0 * s, y: $0.1 * s)) }
+                    }
+                    path.lineWidth = width * s
+                    path.lineCapStyle = .round
+                    path.lineJoinStyle = .round
+                    Theme.foreground.setStroke()
+                    path.stroke()
+                }
+                line([(392, 395), (442, 440), (492, 395)], width: 22, curve: true)
+                line([(532, 395), (582, 440), (632, 395)], width: 22, curve: true)
+                line([(700, 190), (770, 190), (700, 260), (770, 260)], width: 20)
+            }
             triangle(NSPoint(x: 492, y: 450), NSPoint(x: 532, y: 450), NSPoint(x: 512, y: 490), Theme.accent)
 
             // The session window it's peeking over: orange prompt, cream cursor; wings on the edge.
