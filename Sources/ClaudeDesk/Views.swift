@@ -605,16 +605,25 @@ struct TabStrip: View {
             .buttonStyle(.plain)
             .keyboardShortcut("b", modifiers: .command)
             .help("Show or hide the sessions list (⌘B)")
-            // No scrolling: tabs share the width and shrink when there are many, like VS Code.
-            HStack(spacing: 0) {
-                ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
-                    // Drag a tab sideways to move it; the others make room as you go.
-                    TabItem(tab: tab, index: index)
-                        .onDrag { dragging = tab.id; return NSItemProvider(object: tab.id.uuidString as NSString) }
-                        .onDrop(of: [.text], delegate: TabDrop(target: tab.id, dragging: $dragging, model: model))
+            // Tabs keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or
+            // Shift+wheel) and follows the current tab.
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                            // Drag a tab sideways to move it; the others make room as you go.
+                            TabItem(tab: tab, index: index)
+                                .fixedSize()
+                                .id(tab.id)
+                                .onDrag { dragging = tab.id; return NSItemProvider(object: tab.id.uuidString as NSString) }
+                                .onDrop(of: [.text], delegate: TabDrop(target: tab.id, dragging: $dragging, model: model))
+                        }
+                    }
                 }
-                Spacer(minLength: 0)
+                .onChange(of: model.selectedTabId) { if let id = model.selectedTabId { scroll.scrollTo(id) } }
             }
+            .frame(maxWidth: .infinity, maxHeight: 36, alignment: .leading)
+            .clipped()
             if let tab = model.selectedTab {
                 ShellToggle(tab: tab)
             }

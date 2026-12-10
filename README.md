@@ -48,6 +48,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   notification can be sent.
 - **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
+- **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
+  and follows the current tab.
 - **Split view:** two sessions side by side: ⌘D, or right-click a tab → **Open beside**. Drag the line between
   them to resize; click a pane to type in it (its tab gets the orange line). Picking another tab closes the split.
 - **Dock owl:** awake while a session is working, running a job, asking, or waiting for you; it dozes
