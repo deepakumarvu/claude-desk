@@ -636,29 +636,25 @@ struct TabStrip: View {
             .help("Show or hide the sessions list (⌘B)")
             // Tabs keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or
             // Shift+wheel) and follows the current tab.
-            ScrollViewReader { scroll in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
-                            // Drag a tab sideways to move it; the others make room as you go.
-                            TabItem(tab: tab, index: index)
-                                .fixedSize()
-                                .id(tab.id)
-                                .onDrag { dragging = tab.id; return NSItemProvider(object: tab.id.uuidString as NSString) }
-                                .onDrop(of: [.text], delegate: TabDrop(target: tab.id, dragging: $dragging, model: model))
-                        }
+            SidewaysScroll(selected: model.selectedTabId) { report in
+                HStack(spacing: 0) {
+                    ForEach(Array(model.tabs.enumerated()), id: \.element.id) { index, tab in
+                        // Drag a tab sideways to move it; the others make room as you go.
+                        TabItem(tab: tab, index: index)
+                            .fixedSize()
+                            .background(GeometryReader { geo in
+                                Color.clear.preference(key: TabFrames.self, value: [tab.id: geo.frame(in: .named("tabs"))])
+                            })
+                            .onDrag { dragging = tab.id; return NSItemProvider(object: tab.id.uuidString as NSString) }
+                            .onDrop(of: [.text], delegate: TabDrop(target: tab.id, dragging: $dragging, model: model))
                     }
-                    .frame(height: 36)
                 }
-                // Sideways only. The row sits under the title bar, and macOS pads a scroll view there by the
-                // bar's height (28 pt), which let the tabs scroll up and down: no padding, no bounce.
-                .contentMargins(0, for: .scrollContent)
-                .ignoresSafeArea()
-                .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
-                .onChange(of: model.selectedTabId) { if let id = model.selectedTabId { scroll.scrollTo(id) } }
+                .frame(height: 36)
+                .coordinateSpace(name: "tabs")
+                .onPreferenceChange(TabFrames.self, perform: report)
+                .environmentObject(model)
             }
-            .frame(maxWidth: .infinity, maxHeight: 36, alignment: .leading)
-            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: 36)
             if let tab = model.selectedTab {
                 ShellToggle(tab: tab)
             }
@@ -1064,5 +1060,59 @@ struct ArchivedTag: View {
         Text("Archived").font(.system(size: 10)).foregroundStyle(UI.dim)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .overlay(Capsule().stroke(UI.dim.opacity(0.6)))
+    }
+}
+
+struct TabFrames: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) { value.merge(nextValue()) { $1 } }
+}
+
+/// A row that scrolls sideways only. SwiftUI's ScrollView here sits right under the title bar and padded
+/// its content by the bar's height (28 pt), so the tabs could be dragged up and down; a plain AppKit
+/// scroll view with a hosting view of exactly the tabs' size has nothing to scroll vertically.
+struct SidewaysScroll<Content: View>: NSViewRepresentable {
+    let selected: UUID?
+    @ViewBuilder let content: (@escaping ([UUID: CGRect]) -> Void) -> Content
+
+    final class Coordinator {
+        var frames: [UUID: CGRect] = [:]
+        var shown: UUID?
+        weak var scrollView: NSScrollView?
+        func reveal(_ id: UUID?) {
+            guard let id, let frame = frames[id], let doc = scrollView?.documentView else { return }
+            doc.scrollToVisible(frame)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasHorizontalScroller = false
+        scroll.hasVerticalScroller = false
+        scroll.verticalScrollElasticity = .none
+        scroll.automaticallyAdjustsContentInsets = false
+        let host = NSHostingView(rootView: content(report(context.coordinator)))
+        host.safeAreaRegions = []
+        scroll.documentView = host
+        context.coordinator.scrollView = scroll
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let host = scroll.documentView as? NSHostingView<Content> else { return }
+        host.rootView = content(report(context.coordinator))
+        let size = host.fittingSize
+        host.frame = NSRect(x: 0, y: 0, width: max(size.width, 1), height: 36)
+        if context.coordinator.shown != selected {
+            context.coordinator.shown = selected
+            DispatchQueue.main.async { context.coordinator.reveal(selected) }
+        }
+    }
+
+    private func report(_ coordinator: Coordinator) -> ([UUID: CGRect]) -> Void {
+        { frames in coordinator.frames = frames }
     }
 }
