@@ -31,8 +31,9 @@ final class DeskModel: ObservableObject {
     }
     @Published var pastTitles: [String: [String]] = [:]   // by session id, for search
     private var refreshing = false
-    @Published var showRightColumn = true { didSet { saveWorkspace() } }
-    @Published var showSidebar = true { didSet { saveWorkspace() } }
+    // Hiding a side pane can drop the keyboard (the window relays out): hand it back to the session.
+    @Published var showRightColumn = true { didSet { saveWorkspace(); if !showRightColumn { focusSession() } } }
+    @Published var showSidebar = true { didSet { saveWorkspace(); if !showSidebar { focusSession() } } }
     /// Row picked with ↑/↓ in the sidebar search results.
     @Published var searchPick = 0
     /// The sidebar row picked with ↑/↓ while the search box is empty (a session id).
@@ -237,6 +238,13 @@ final class DeskModel: ObservableObject {
     }
 
     /// At launch the keyboard goes to the open session, or to the sidebar search when no tab is open.
+    func focusSession() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard !self.quickOpen, let tab = self.selectedTab, !tab.ended else { return }
+            tab.terminal.window?.makeFirstResponder(tab.terminal)
+        }
+    }
+
     private func focusAtLaunch() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             guard !self.quickOpen else { return }
