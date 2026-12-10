@@ -486,7 +486,9 @@ final class DeskModel: ObservableObject {
             }
         }
         let projects = otherProjects.filter { state.projects[$0]?.open == true }.flatMap { treeOrder(sessions(inProject: $0)) }
-        return pinned + treeOrder(liveSessions) + projects + treeOrder(shownRecents.sessions)
+        // A live session also sits under its project: it gets one stop, at its first place.
+        var seen = Set<String>()
+        return (pinned + treeOrder(liveSessions) + projects + treeOrder(shownRecents.sessions)).filter { seen.insert($0.id).inserted }
     }
 
     /// Every session whose name, title, folder or id contains the search words.

@@ -134,7 +134,7 @@ struct Sidebar: View {
                 GeometryReader { geo in
                     VStack(spacing: 0) {
                         // Top: what you're working on. Sized to fit, at most 45% of the height.
-                        ScrollView {
+                        ScrollViewReader { scroll in ScrollView {
                             VStack(alignment: .leading, spacing: 1) {
                                 let pins = model.pins
                                 if !pins.isEmpty {
@@ -164,11 +164,13 @@ struct Sidebar: View {
                         }
                         .frame(height: min(topHeight, geo.size.height * 0.45))
                         .onPreferenceChange(TopHeight.self) { topHeight = $0 }
+                        .onChange(of: model.listPick) { if let id = model.listPick { scroll.scrollTo(id) } }
+                        }
 
                         Rectangle().fill(UI.border).frame(height: 1).padding(.horizontal, 4)
 
                         // Bottom: everything else.
-                        ScrollView {
+                        ScrollViewReader { scroll in ScrollView {
                             VStack(alignment: .leading, spacing: 1) {
                                 if !model.otherProjects.isEmpty {
                                     SectionHeader("Projects")
@@ -186,6 +188,8 @@ struct Sidebar: View {
                                 }
                             }
                             .padding(.bottom, 12)
+                        }
+                        .onChange(of: model.listPick) { if let id = model.listPick { scroll.scrollTo(id) } }
                         }
                     }
                 }
@@ -482,6 +486,7 @@ struct SessionRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(RowButton(selected: isSelected || picked || model.listPick == session.id))
+        .id(session.id)   // ↑/↓ scroll the picked row into view
         .help(session.cwd)
         .onHover { hover = $0 }
         .contextMenu { menuItems }
