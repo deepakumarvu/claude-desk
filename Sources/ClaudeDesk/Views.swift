@@ -484,7 +484,7 @@ struct SessionRow: View {
                     Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .medium)).foregroundStyle(UI.dim)
                         .frame(width: 12, height: 12)
                         .help("A copy of “\(name ?? "an earlier session")”: Claude continued it in a copy"
-                              + (name == nil ? "." : ". Both are kept; delete the one you don't need."))
+                              + (name == nil ? "." : ". Both are kept; ⋯ → Delete the original if you don't need it."))
                 }
                 if let old = model.oldVersions[session.id] {
                     Image(systemName: "arrow.up.circle").font(.system(size: 11, weight: .medium)).foregroundStyle(UI.dim)
@@ -559,6 +559,10 @@ struct SessionRow: View {
             if let tab = model.tabs.first(where: { $0.sessionId == session.id }) {
                 Divider()
                 Button("Close tab (keeps running)") { model.close(tab) }
+            }
+            if let original = session.copiedFrom.flatMap({ id in model.sessions.first { $0.id == id } }) {
+                // This session is a copy: the original holds the same history up to the copy.
+                Button("Delete the original “\(model.title(original))”…") { model.delete(original) }
             }
             Divider()
             if running?.kind == "background" {

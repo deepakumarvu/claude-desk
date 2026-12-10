@@ -46,7 +46,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent.
 - **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
-  The copy gets a ⧉ mark; hover it for the original's name, then delete whichever you don't need.
+  The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Split view:** two sessions side by side: ⌘D, or right-click a tab → **Open beside**. Drag the line between
   them to resize; click a pane to type in it (its tab gets the orange line). Picking another tab closes the split.
 - **Dock owl:** awake while a session is working, running a job, asking, or waiting for you; it dozes
