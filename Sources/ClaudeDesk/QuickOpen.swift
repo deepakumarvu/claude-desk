@@ -32,6 +32,11 @@ struct QuickOpen: View {
                 .frame(height: 22)
                 .padding(12)
                 .onChange(of: query) { picked = 0 }
+            if model.quickOpenBeside, let tab = model.selectedTab {
+                Text("Open beside “\(tab.title)”").font(.system(size: 11)).foregroundStyle(UI.dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            }
             Divider().overlay(UI.border)
             ScrollViewReader { scroll in
                 ScrollView {
@@ -60,8 +65,9 @@ struct QuickOpen: View {
 
     private func open(_ results: [SessionInfo]) {
         guard results.indices.contains(picked) else { return }
+        let beside = model.quickOpenBeside
         model.quickOpen = false
-        model.open(results[picked])
+        if beside { model.openBeside(results[picked]) } else { model.open(results[picked]) }
     }
 }
 

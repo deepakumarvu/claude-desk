@@ -12,12 +12,17 @@ final class DeskModel: ObservableObject {
     @Published var details: SessionDetails?
     @Published var branch: String?
     @Published var message: String?
+    /// The ⌘P box was opened with ⌘D: the session picked opens beside the current one.
+    @Published var quickOpenBeside = false
+    /// A session being opened beside a tab: the split is made once its tab exists.
+    private var pendingBeside: (left: UUID, sessionId: String)?
     @Published var search = "" { didSet { searchPick = 0; listPick = nil } }
     @Published var quickOpen = false {
         // Closing the ⌘P box removes its text field, which takes the keyboard with it. Hand it to the
         // shown session once the box is gone (a new tab focuses itself when its terminal is added).
         didSet {
             guard oldValue, !quickOpen else { return }
+            quickOpenBeside = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 guard !self.quickOpen, let tab = self.selectedTab, !tab.ended else { return }
                 tab.terminal.window?.makeFirstResponder(tab.terminal)
@@ -57,11 +62,20 @@ final class DeskModel: ObservableObject {
         select(tab)
     }
 
-    /// ⌘D: split with the next tab (the previous one for the last tab), or close the split.
+    /// ⌘D: pick a session (the ⌘P box) to show beside the current one, or close the split.
     func toggleSplit() {
         if splitShown != nil { split = nil; return }
-        guard let current = selectedTab, tabs.count > 1, let i = tabs.firstIndex(where: { $0.id == current.id }) else { return }
-        openBeside(tabs[i + 1 < tabs.count ? i + 1 : i - 1])
+        guard selectedTab != nil else { return }
+        quickOpenBeside = true
+        quickOpen = true
+    }
+
+    /// Open `session` to the right of the current tab: its tab if open, else it's opened first.
+    func openBeside(_ session: SessionInfo) {
+        guard let left = selectedTab, left.sessionId != session.id else { return open(session) }
+        if let tab = tabs.first(where: { $0.sessionId == session.id }) { return openBeside(tab) }
+        pendingBeside = (left.id, session.id)
+        open(session)
     }
     private var memoryWatch: DispatchSourceMemoryPressure?
     /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
@@ -848,6 +862,10 @@ final class DeskModel: ObservableObject {
         }
         tabs.insert(tab, at: min(index ?? tabs.count, tabs.count))
         select(tab)
+        if let pending = pendingBeside, pending.sessionId == sessionId {
+            pendingBeside = nil
+            if tabs.contains(where: { $0.id == pending.left }) { split = SplitPair(left: pending.left, right: tab.id) }
+        }
         // A new tab's terminal takes the keyboard as it is added, but SwiftUI can hand focus to the
         // sidebar search after that (⌘N landed there). Take it again once the tab is on screen.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak tab] in

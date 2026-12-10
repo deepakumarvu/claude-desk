@@ -50,7 +50,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
-- **Split view:** two sessions side by side: ⌘D, or right-click a tab → **Open beside**. Drag the line between
+- **Split view:** two sessions side by side: ⌘D and pick any session (it opens if it isn't in a tab), or right-click a
+  tab → **Open beside**. Drag the line between
   them to resize; click a pane to type in it (its tab gets the orange line). Picking another tab closes the split.
 - **Dock owl:** awake while a session is working, running a job, asking, or waiting for you; it dozes
   (eyes shut, a "z") when nothing needs you.
@@ -105,7 +106,7 @@ with a lasting certificate it asks once instead of after every build.
 | ⌘N | New session |
 | ⌘P | Go to a session by name |
 | ⌘W | Close the open tab: 1 keeps the session running, 2 stops it, Escape cancels |
-| ⌘D | Split: show the next tab beside this one; again to close the split |
+| ⌘D | Split: pick a session (⌘P box) to show beside this one; again to close the split |
 | ⌘K | Search the sidebar |
 | ⌘1 … ⌘9 | Go to tab 1–9 |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |
