@@ -40,7 +40,7 @@ final class DeskModel: ObservableObject {
 
     /// Split view: two tabs side by side. Shown while either of them is the current tab.
     struct SplitPair: Equatable { let left: UUID, right: UUID }
-    @Published var split: SplitPair?
+    @Published var split: SplitPair? { didSet { saveWorkspace() } }
     @Published var splitWidth: CGFloat?   // the left pane's width; nil = half
     var splitShown: SplitPair? {
         guard let split, let id = selectedTabId, [split.left, split.right].contains(id) else { return nil }
@@ -198,8 +198,15 @@ final class DeskModel: ObservableObject {
                                     cwd: live.cwd ?? Claude.devFolder)
                     }
                 }
-                self.restoring = false
                 self.selectedTabId = self.tabs.first { $0.sessionId == workspace.selected }?.id ?? self.tabs.first?.id
+                // The split view that was open comes back.
+                if let ids = workspace.split, ids.count == 2,
+                   let left = self.tabs.first(where: { $0.sessionId == ids[0] }),
+                   let right = self.tabs.first(where: { $0.sessionId == ids[1] }) {
+                    self.split = SplitPair(left: left.id, right: right.id)
+                    self.splitWidth = workspace.splitWidth.map { CGFloat($0) }
+                }
+                self.restoring = false
                 // Side terminals that were open come back (a fresh shell in the session's folder).
                 for tab in self.tabs where (workspace.shellTabs ?? []).contains(tab.sessionId) && !tab.showShell {
                     tab.toggleShell()
@@ -229,7 +236,12 @@ final class DeskModel: ObservableObject {
         state.workspace = Workspace(openTabs: tabs.map(\.sessionId), selected: selectedTab?.sessionId,
                                     rightWidth: rightWidth, shellHeight: shellHeight, showRightColumn: showRightColumn,
                                     showSidebar: showSidebar ? nil : false, sidebarWidth: sidebarWidth,
-                                    shellTabs: tabs.filter(\.showShell).map(\.sessionId))
+                                    shellTabs: tabs.filter(\.showShell).map(\.sessionId),
+                                    split: split.flatMap { pair in
+                                        let ids = [pair.left, pair.right].compactMap { id in tabs.first { $0.id == id }?.sessionId }
+                                        return ids.count == 2 ? ids : nil
+                                    },
+                                    splitWidth: splitWidth.map(Double.init))
         state.save()
     }
 

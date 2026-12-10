@@ -27,6 +27,8 @@ struct Workspace: Codable {
     var showSidebar: Bool?           // missing = shown (older files don't have it)
     var sidebarWidth: Double?        // missing = 250
     var shellTabs: [String]?         // session ids whose side terminal was open
+    var split: [String]?             // split view: left and right session ids
+    var splitWidth: Double?          // split view: the left pane's width
 }
 
 struct DeskState: Codable {

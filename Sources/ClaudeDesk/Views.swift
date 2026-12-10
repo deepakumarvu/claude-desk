@@ -54,7 +54,8 @@ struct ContentView: View {
                             if pair != nil {
                                 DragDivider(axis: .horizontal,
                                             size: Binding(get: { left }, set: { model.splitWidth = $0 }),
-                                            range: 300...max(300, width - 305), invert: false)
+                                            range: 300...max(300, width - 305), invert: false,
+                                            onEnd: model.saveWorkspace)
                                     .frame(height: height)
                                     .offset(x: left)
                             }
