@@ -528,7 +528,7 @@ struct SessionRow: View {
         }
         .buttonStyle(RowButton(selected: isSelected || picked || model.listPick == session.id))
         .id(session.id)   // ↑/↓ scroll the picked row into view
-        .help(session.cwd)
+        .help(session.cwd + (model.memory[session.id].map { " · " + Usage.bytes($0) + " in memory" } ?? ""))
         .onHover { hover = $0 }
         .contextMenu { menuItems }
         // Drag onto a project to move it there, or along the pinned list to reorder.
@@ -879,6 +879,10 @@ struct RightPanel: View {
                             .help("What these tokens would cost at Anthropic's public API prices. Nothing is billed per token on a subscription.")
                         PanelLine(icon: "clock", text: Usage.duration(details.workingSeconds) + " working")
                             .help("Time while messages kept coming; gaps over 5 minutes are left out.")
+                        if let id = model.selectedTab?.sessionId, let bytes = model.memory[id] {
+                            PanelLine(icon: "memorychip", text: Usage.bytes(bytes) + " in memory")
+                                .help("This session's process plus what it started (tools, MCP servers), as Activity Monitor counts it.")
+                        }
                     }
                 }
                 let artifacts = model.details?.artifacts ?? []
@@ -969,6 +973,10 @@ struct ContextMeter: View {
 }
 
 enum Usage {
+    static func bytes(_ value: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .memory)
+    }
+
     static func dollars(_ value: Double) -> String {
         value < 0.01 ? "<$0.01" : String(format: value < 100 ? "$%.2f" : "$%.0f", value)
     }

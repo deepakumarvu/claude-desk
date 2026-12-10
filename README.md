@@ -64,6 +64,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Right panel:**
   - folder and git branch
   - model and how full its context is
+  - its memory: the session plus what it started (tools, MCP servers); also on hover over its row
   - what its tokens would cost at API prices (subagents included; nothing is billed per token on a subscription),
     and its working time (gaps over 5 minutes left out)
   - pages it published to claude.ai

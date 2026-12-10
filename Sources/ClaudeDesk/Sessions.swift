@@ -103,6 +103,19 @@ enum Claude {
         return String(cString: buffer)
     }
 
+    /// Memory a process and everything it started (tools, MCP servers) use, as Activity Monitor
+    /// counts it (footprint: compressed memory included).
+    static func memory(of pid: Int) -> UInt64 {
+        var usage = rusage_info_v4()
+        let ok = withUnsafeMutablePointer(to: &usage) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(Int32(pid), RUSAGE_INFO_V4, $0) == 0 }
+        }
+        let own = ok ? usage.ri_phys_footprint : 0
+        var children = [Int32](repeating: 0, count: 256)
+        let count = Int(proc_listchildpids(Int32(pid), &children, Int32(children.count * MemoryLayout<Int32>.size)))
+        return own + children.prefix(max(count, 0)).reduce(0) { $0 + memory(of: Int($1)) }
+    }
+
     /// The binary `claude` points at now: after an update, the new version.
     static func installedBinary() -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
