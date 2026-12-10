@@ -446,6 +446,12 @@ struct SessionRow: View {
                         .padding(.horizontal, 5).background(Capsule().fill(UI.border))
                         .help("\(forkCount) hidden fork\(forkCount == 1 ? "" : "s")")
                 }
+                if let original = session.copiedFrom {
+                    let name = model.sessions.first { $0.id == original }.map(model.title)
+                    Image(systemName: "doc.on.doc").font(.system(size: 10)).foregroundStyle(UI.dim)
+                        .help("A copy of “\(name ?? "an earlier session")”: Claude continued it in a copy"
+                              + (name == nil ? "." : ". Both are kept; delete the one you don't need."))
+                }
                 if let old = model.oldVersions[session.id] {
                     Image(systemName: "arrow.up.circle").font(.system(size: 10)).foregroundStyle(UI.dim)
                         .help("Still on Claude \(old); a newer version is installed. ⋯ → Restart on new version")

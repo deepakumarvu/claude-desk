@@ -45,6 +45,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent.
+- **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
+  The copy gets a ⧉ mark; hover it for the original's name, then delete whichever you don't need.
 - **Old Claude version:** after a Claude Code update, sessions started before it keep running the old version
   (an ↑ mark on the row). ⋯ → **Restart on new version** stops and resumes one in place, conversation kept.
 - **Asking for permission:** a session stopped on a permission prompt shows a raised hand on its tab and **Allow?** in

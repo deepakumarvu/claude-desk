@@ -364,3 +364,21 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.oldVersion(running: running, installed: installed) == nil)
     }
 }
+
+@Suite struct CopiedFromTests {
+    func derived(_ sessions: [[String: String]]) -> [String: Any] { ["type": "derived-from", "v": 1, "sessions": sessions] }
+
+    @Test func resumeIntoACopyNamesTheOriginal() {
+        let records = [derived([["id": "orig", "via": "resume"], ["id": "other", "via": "launch", "started": "orig"]])]
+        #expect(Claude.copiedFrom(records, own: "copy") == "orig")
+    }
+
+    @Test(arguments: [
+        [["id": "old", "via": "compact"]],   // compaction is not a copy
+        [["id": "me", "via": "resume"]],     // resumed into itself
+        [["id": "x", "via": "launch"]],      // started by another session
+    ])
+    func notACopy(_ sessions: [[String: String]]) {
+        #expect(Claude.copiedFrom([derived(sessions)], own: "me") == nil)
+    }
+}

@@ -10,6 +10,7 @@ struct SessionInfo: Identifiable, Hashable {
     let file: URL
     var renamedAt: Date? = nil   // last /rename in the session (Claude saves it in custom-title.json)
     var started: Date = .distantPast   // when the session began (its transcript was created)
+    var copiedFrom: String? = nil      // Claude continued this session from another one in a copy
 }
 
 /// What the right panel shows for one session.
@@ -162,7 +163,8 @@ enum Claude {
             info = SessionInfo(id: file.deletingPathExtension().lastPathComponent, title: title,
                                cwd: head.cwd, modified: lastMessageTime(file) ?? modified, file: file,
                                renamedAt: lastRename(file),
-                               started: (try? file.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? modified)
+                               started: (try? file.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? modified,
+                               copiedFrom: head.copiedFrom)
         }
         cacheLock.lock()
         cache[file.path] = (modified, info)
@@ -292,14 +294,23 @@ enum Claude {
 
     // MARK: - transcript reading
 
-    private static func readHead(_ file: URL) -> (cwd: String, entrypoint: String)? {
+    private static func readHead(_ file: URL) -> (cwd: String, entrypoint: String, copiedFrom: String?)? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
-        let data = (try? handle.read(upToCount: 256_000)) ?? Data()
-        for record in records(data) {
-            if let cwd = record["cwd"] as? String {
-                return (cwd, record["entrypoint"] as? String ?? "cli")
-            }
+        let head = records((try? handle.read(upToCount: 256_000)) ?? Data())
+        guard let first = head.first(where: { $0["cwd"] is String }), let cwd = first["cwd"] as? String else { return nil }
+        return (cwd, first["entrypoint"] as? String ?? "cli",
+                copiedFrom(head, own: file.deletingPathExtension().lastPathComponent))
+    }
+
+    /// The session this one is a copy of. Resuming a session that is still running makes Claude
+    /// continue in a copy with a new id; the copy's `derived-from` record names the original
+    /// (`via: resume`). Compaction and launches from another session aren't copies.
+    nonisolated static func copiedFrom(_ records: [[String: Any]], own: String) -> String? {
+        for record in records where record["type"] as? String == "derived-from" {
+            let sessions = record["sessions"] as? [[String: Any]] ?? []
+            if let original = sessions.first(where: { $0["via"] as? String == "resume" })?["id"] as? String,
+               original != own { return original }
         }
         return nil
     }
