@@ -51,7 +51,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   them to resize; click a pane to type in it (its tab gets the orange line). Picking another tab closes the split.
 - **Dock owl:** awake while a session is working, running a job, asking, or waiting for you; it dozes
   (eyes shut, a "z") when nothing needs you.
-- **Low memory:** while macOS reports memory pressure, a banner under the tabs warns that Claude's background
+- **Low memory:** while macOS reports critical memory pressure (not the common "warning"), a banner under the tabs warns that Claude's background
   service may stop idle sessions (it does that when memory is tight).
 - **Old Claude version:** after a Claude Code update, sessions started before it keep running the old version
   (an ↑ mark on the row). ⋯ → **Restart on new version** stops and resumes one in place, conversation kept.

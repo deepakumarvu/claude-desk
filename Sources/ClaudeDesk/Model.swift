@@ -34,8 +34,8 @@ final class DeskModel: ObservableObject {
     @Published var listPick: String?
     /// Background sessions still on the version they started with after an update: id → that version.
     @Published var oldVersions: [String: String] = [:]
-    /// macOS says memory is tight: Claude's background service stops idle sessions then
-    /// (its log: "bg retire …: settled, idle 4h [low memory]").
+    /// macOS says memory is critical: Claude's background service stops idle sessions then
+    /// (its log: "bg retire …: settled, idle 4h [low memory]"). "Warning" alone is common and not shown.
     @Published var memoryLow = false
 
     /// Split view: two tabs side by side. Shown while either of them is the current tab.
@@ -80,10 +80,13 @@ final class DeskModel: ObservableObject {
     static weak var shared: DeskModel?
 
     init() {
+        // The level at launch (1 normal, 2 warning, 4 critical); the watch below only reports changes.
+        var level: Int32 = 0, size = MemoryLayout<Int32>.size
+        if sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 { memoryLow = level >= 4 }
         let watch = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         watch.setEventHandler { [weak self, weak watch] in
             guard let self, let event = watch?.data else { return }
-            self.memoryLow = !event.contains(.normal)
+            self.memoryLow = event.contains(.critical)
         }
         watch.resume()
         memoryWatch = watch
