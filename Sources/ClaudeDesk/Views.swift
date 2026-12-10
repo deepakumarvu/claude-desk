@@ -648,7 +648,13 @@ struct TabStrip: View {
                                 .onDrop(of: [.text], delegate: TabDrop(target: tab.id, dragging: $dragging, model: model))
                         }
                     }
+                    .frame(height: 36)
                 }
+                // Sideways only. The row sits under the title bar, and macOS pads a scroll view there by the
+                // bar's height (28 pt), which let the tabs scroll up and down: no padding, no bounce.
+                .contentMargins(0, for: .scrollContent)
+                .ignoresSafeArea()
+                .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
                 .onChange(of: model.selectedTabId) { if let id = model.selectedTabId { scroll.scrollTo(id) } }
             }
             .frame(maxWidth: .infinity, maxHeight: 36, alignment: .leading)
