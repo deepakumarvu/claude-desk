@@ -717,15 +717,17 @@ final class DeskModel: ObservableObject {
         } else {
             let alert = NSAlert()
             alert.messageText = "Close “\(tab.title)”?"
-            alert.informativeText = "The session can keep running in the background (reopen it from the sidebar), or stop. Its conversation is saved either way."
-            // 1 keeps it running, 2 stops it, Escape cancels.
+            alert.informativeText = "The session can keep running in the background (reopen it from the sidebar), or stop. Its conversation is saved either way. Reload draws the tab afresh (if part of it went missing) and keeps it open."
+            // 1 keeps it running, 2 stops it, 3 reloads the tab, Escape cancels.
             alert.addButton(withTitle: "Keep running (1)").keyEquivalent = "1"
             alert.addButton(withTitle: "Stop session (2)").keyEquivalent = "2"
+            alert.addButton(withTitle: "Reload (3)").keyEquivalent = "3"
             alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
             alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = "Do the same next time"
+            alert.suppressionButton?.title = "Do the same next time (close only)"
             let answer = alert.runModal()
-            if answer == .alertThirdButtonReturn { return }
+            if answer == .alertThirdButtonReturn { return reload(tab) }
+            if answer.rawValue == NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1 { return }
             stopIt = answer == .alertSecondButtonReturn
             if alert.suppressionButton?.state == .on {
                 UserDefaults.standard.set(stopIt ? "stop" : "keep", forKey: Pref.closeTab)
@@ -736,6 +738,20 @@ final class DeskModel: ObservableObject {
         } else {
             close(tab)
         }
+    }
+
+    /// Attach the tab afresh, in the same place: Claude redraws its whole screen (a missing input box comes
+    /// back). The session itself keeps running untouched.
+    func reload(_ tab: SessionTab) {
+        guard !tab.ended, let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        let pair = split, shell = tab.showShell
+        addTab(sessionId: tab.sessionId, shortId: tab.shortId, title: tab.title, cwd: tab.cwd, at: index)
+        let fresh = tabs[index]
+        if let pair {   // keep a split it was part of
+            split = SplitPair(left: pair.left == tab.id ? fresh.id : pair.left, right: pair.right == tab.id ? fresh.id : pair.right)
+        }
+        if shell { fresh.toggleShell() }
+        close(tab)
     }
 
     /// Ends a background session (its conversation stays saved and can be reopened). Its tab closes with it.

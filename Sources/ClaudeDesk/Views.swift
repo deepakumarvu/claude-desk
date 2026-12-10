@@ -860,6 +860,7 @@ struct TabItem: View {
         .onTapGesture { model.select(tab) }
         .contextMenu {
             Button("Open beside") { model.openBeside(tab) }.disabled(selected)
+            Button("Reload") { model.reload(tab) }.disabled(tab.ended)
             if let split = model.split, [split.left, split.right].contains(tab.id) {
                 Button("Close split") { model.split = nil }
             }
