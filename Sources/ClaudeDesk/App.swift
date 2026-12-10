@@ -49,7 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
-        if let id = response.notification.request.content.userInfo["session"] as? String {
+        if response.actionIdentifier == "restart" {
+            Task { @MainActor in DeskModel.shared?.restartAllOnNewVersion() }
+        } else if let id = response.notification.request.content.userInfo["session"] as? String {
             Task { @MainActor in DeskModel.shared?.open(sessionId: id) }
         }
         done()

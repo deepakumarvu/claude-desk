@@ -56,6 +56,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   service may stop idle sessions (it does that when memory is tight).
 - **Old Claude version:** after a Claude Code update, sessions started before it keep running the old version
   (an ↑ mark on the row). ⋯ → **Restart on new version** stops and resumes one in place, conversation kept.
+  When Claude updates while the app runs, one notification says how many are left behind, with **Restart idle ones**.
 - **Asking for permission:** a session stopped on a permission prompt shows a raised hand on its tab and **Allow?** in
   the sidebar, and its notification says "Asking for your permission".
 - **Fork, rename, pin, move to project, copy a resume command, stop, delete** from the right-click menu, or the **⋯** that shows when you

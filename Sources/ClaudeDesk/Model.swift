@@ -34,6 +34,7 @@ final class DeskModel: ObservableObject {
     @Published var listPick: String?
     /// Background sessions still on the version they started with after an update: id → that version.
     @Published var oldVersions: [String: String] = [:]
+    private var lastInstalled: String?   // the Claude binary `claude` pointed at on the last check
     /// macOS says memory is critical: Claude's background service stops idle sessions then
     /// (its log: "bg retire …: settled, idle 4h [low memory]"). "Warning" alone is common and not shown.
     @Published var memoryLow = false
@@ -378,6 +379,11 @@ final class DeskModel: ObservableObject {
                   let old = Claude.oldVersion(running: binary, installed: installed) else { return }
             result[entry.key] = old
         }
+        // Claude was updated while the app runs: say so once, with a button to restart the idle ones.
+        if let installed, let before = lastInstalled, before != installed, !oldVersions.isEmpty {
+            Notify.updated(version: URL(fileURLWithPath: installed).lastPathComponent, oldCount: oldVersions.count)
+        }
+        if installed != nil { lastInstalled = installed }
         waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
     }
 

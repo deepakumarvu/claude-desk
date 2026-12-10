@@ -11,6 +11,20 @@ enum Notify {
         let center = UNUserNotificationCenter.current()
         center.delegate = delegate
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        center.setNotificationCategories([UNNotificationCategory(
+            identifier: "update", actions: [UNNotificationAction(identifier: "restart", title: "Restart idle ones")],
+            intentIdentifiers: [])])
+    }
+
+    /// After a Claude Code update: running sessions stay on the old version until restarted.
+    static func updated(version: String, oldCount: Int) {
+        guard available else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Claude \(version) installed"
+        content.body = "\(oldCount) session\(oldCount == 1 ? " is" : "s are") still on the old version."
+        content.categoryIdentifier = "update"
+        content.sound = nil
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update", content: content, trigger: nil))
     }
 
     static func waiting(sessionId: String, title: String, asking: Bool = false) {
