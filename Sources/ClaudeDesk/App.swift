@@ -30,6 +30,8 @@ struct ClaudeDeskApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Session") { model.newSession() }
                     .keyboardShortcut("n", modifiers: .command)
+                Button(model.splitShown == nil ? "Split: Open Next Tab Beside" : "Close Split") { model.toggleSplit() }
+                    .keyboardShortcut("d", modifiers: .command)
                 Button("Go to Session…") { model.quickOpen = true }
                     .keyboardShortcut("p", modifiers: .command)
             }

@@ -37,6 +37,29 @@ final class DeskModel: ObservableObject {
     /// macOS says memory is tight: Claude's background service stops idle sessions then
     /// (its log: "bg retire …: settled, idle 4h [low memory]").
     @Published var memoryLow = false
+
+    /// Split view: two tabs side by side. Shown while either of them is the current tab.
+    struct SplitPair: Equatable { let left: UUID, right: UUID }
+    @Published var split: SplitPair?
+    @Published var splitWidth: CGFloat?   // the left pane's width; nil = half
+    var splitShown: SplitPair? {
+        guard let split, let id = selectedTabId, [split.left, split.right].contains(id) else { return nil }
+        return split
+    }
+
+    /// Show `tab` to the right of the current one; the keyboard goes to it.
+    func openBeside(_ tab: SessionTab) {
+        guard let current = selectedTab, current.id != tab.id else { return }
+        split = SplitPair(left: current.id, right: tab.id)
+        select(tab)
+    }
+
+    /// ⌘D: split with the next tab (the previous one for the last tab), or close the split.
+    func toggleSplit() {
+        if splitShown != nil { split = nil; return }
+        guard let current = selectedTab, tabs.count > 1, let i = tabs.firstIndex(where: { $0.id == current.id }) else { return }
+        openBeside(tabs[i + 1 < tabs.count ? i + 1 : i - 1])
+    }
     private var memoryWatch: DispatchSourceMemoryPressure?
     /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
     var dragging: String?
@@ -101,7 +124,15 @@ final class DeskModel: ObservableObject {
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
             var view = event.window?.contentView?.hitTest(event.locationInWindow)
             while let current = view, !(current is DeskTerminalView) { view = current.superview }
-            if let terminal = view { event.window?.makeFirstResponder(terminal) }
+            if let terminal = view {
+                event.window?.makeFirstResponder(terminal)
+                // In split view, clicking the other pane makes its tab the current one.
+                MainActor.assumeIsolated {
+                    if let tab = self.tabs.first(where: { $0.terminal === terminal }), tab.id != self.selectedTabId {
+                        self.select(tab)
+                    }
+                }
+            }
             return event
         }
         // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab, wrapping around. Caught before the
@@ -554,6 +585,7 @@ final class DeskModel: ObservableObject {
 
     func select(_ tab: SessionTab) {
         listPick = nil
+        if let split, ![split.left, split.right].contains(tab.id) { self.split = nil }   // picked a tab outside it
         seen(tab.sessionId)
         selectedTabId = tab.id
         // The new tab's details straight away, on their own: the full refresh waits on `claude agents`
@@ -794,6 +826,7 @@ final class DeskModel: ObservableObject {
     }
 
     private func removeTab(_ tab: SessionTab) {
+        if let split, [split.left, split.right].contains(tab.id) { self.split = nil }
         let index = tabs.firstIndex { $0.id == tab.id }
         tabs.removeAll { $0.id == tab.id }
         if selectedTabId == tab.id, let index {

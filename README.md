@@ -47,6 +47,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   notification can be sent.
 - **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
   The copy gets a ⧉ mark; hover it for the original's name, then delete whichever you don't need.
+- **Split view:** two sessions side by side: ⌘D, or right-click a tab → **Open beside**. Drag the line between
+  them to resize; click a pane to type in it (its tab gets the orange line). Picking another tab closes the split.
 - **Dock owl:** awake while a session is working, running a job, asking, or waiting for you; it dozes
   (eyes shut, a "z") when nothing needs you.
 - **Low memory:** while macOS reports memory pressure, a banner under the tabs warns that Claude's background
@@ -98,6 +100,7 @@ with a lasting certificate it asks once instead of after every build.
 | ⌘N | New session |
 | ⌘P | Go to a session by name |
 | ⌘W | Close the open tab: 1 keeps the session running, 2 stops it, Escape cancels |
+| ⌘D | Split: show the next tab beside this one; again to close the split |
 | ⌘K | Search the sidebar |
 | ⌘1 … ⌘9 | Go to tab 1–9 |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |

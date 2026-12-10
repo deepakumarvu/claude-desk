@@ -34,14 +34,33 @@ struct ContentView: View {
                             .padding(.horizontal, 12).padding(.vertical, 5)
                             .background(UI.accent.opacity(0.12))
                     }
-                    ZStack {
-                        // Every tab's terminal stays in the window; switching only hides and shows them,
-                        // so nothing is resized or re-added and Claude keeps its screen as drawn.
-                        ForEach(model.tabs) { tab in
-                            SessionPane(tab: tab, visible: tab.id == model.selectedTabId)
-                        }
-                        if model.tabs.isEmpty {
-                            EmptyState()
+                    GeometryReader { geo in
+                        let pair = model.splitShown
+                        let width = geo.size.width, height = geo.size.height
+                        let left = min(max(model.splitWidth ?? width / 2, 300), max(300, width - 305))
+                        ZStack(alignment: .topLeading) {
+                            // Every tab's terminal stays in the window; switching only hides and shows them,
+                            // so nothing is resized or re-added and Claude keeps its screen as drawn.
+                            // In split view the pair is shown side by side; the current one has the orange line.
+                            ForEach(model.tabs) { tab in
+                                let side = pair.map { tab.id == $0.left ? 0 : tab.id == $0.right ? 1 : nil } ?? nil
+                                SessionPane(tab: tab, visible: tab.id == model.selectedTabId || side != nil)
+                                    .overlay(alignment: .top) {
+                                        if side != nil, tab.id == model.selectedTabId { Rectangle().fill(UI.accent).frame(height: 2) }
+                                    }
+                                    .frame(width: side == nil ? width : side == 0 ? left : width - left - 5, height: height)
+                                    .offset(x: side == 1 ? left + 5 : 0)
+                            }
+                            if pair != nil {
+                                DragDivider(axis: .horizontal,
+                                            size: Binding(get: { left }, set: { model.splitWidth = $0 }),
+                                            range: 300...max(300, width - 305), invert: false)
+                                    .frame(height: height)
+                                    .offset(x: left)
+                            }
+                            if model.tabs.isEmpty {
+                                EmptyState().frame(width: width, height: height)
+                            }
                         }
                     }
                 }
@@ -796,6 +815,12 @@ struct TabItem: View {
         .foregroundStyle(selected ? UI.text : UI.dim)
         .contentShape(Rectangle())
         .onTapGesture { model.select(tab) }
+        .contextMenu {
+            Button("Open beside") { model.openBeside(tab) }.disabled(selected)
+            if let split = model.split, [split.left, split.right].contains(tab.id) {
+                Button("Close split") { model.split = nil }
+            }
+        }
         .background {
             // ⌘1…⌘9 switch tabs
             if index < 9 {
