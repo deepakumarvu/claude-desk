@@ -632,8 +632,9 @@ final class DeskModel: ObservableObject {
 
     /// Stop a session still on an old Claude version and resume it on the installed one, in the same
     /// tab position. The conversation is kept; only the process is new.
-    func restartOnNewVersion(_ session: SessionInfo) {
-        guard let short = running[session.id]?.id else { return }
+    /// `then` runs once it is back, to chain several restarts one after another.
+    func restartOnNewVersion(_ session: SessionInfo, then next: (() -> Void)? = nil) {
+        guard let short = running[session.id]?.id else { next?(); return }
         let pid = running[session.id]?.pid
         let index = tabs.firstIndex { $0.sessionId == session.id }
         tabs.filter { $0.sessionId == session.id }.forEach(close)
@@ -645,10 +646,32 @@ final class DeskModel: ObservableObject {
             if let pid {
                 for _ in 0..<100 where kill(Int32(pid), 0) == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
             }
+            guard let index else {
+                // No tab open for it: bring it back in the background only.
+                _ = Claude.startBackground(resuming: session.id, in: session.cwd)
+                await MainActor.run { self.message = nil; self.refresh(); next?() }
+                return
+            }
             await MainActor.run {
-                self.startAndAttach(resuming: session.id, title: self.title(session), cwd: session.cwd, at: index)
+                self.startAndAttach(resuming: session.id, title: self.title(session), cwd: session.cwd, at: index,
+                                    then: { _ in DispatchQueue.main.async { next?() } })
             }
         }
+    }
+
+    /// Sessions on an old Claude version that can restart now (not mid-turn, not asking).
+    var restartable: [SessionInfo] {
+        sessions.filter { oldVersions[$0.id] != nil && !isWorking($0.id) && !isAsking($0.id) }
+    }
+
+    /// Restart every idle old-version session, one at a time (each waits for its old process).
+    func restartAllOnNewVersion() {
+        var queue = restartable
+        func next() {
+            guard !queue.isEmpty else { return }
+            restartOnNewVersion(queue.removeFirst(), then: next)
+        }
+        next()
     }
 
     func closeSelectedTab() { selectedTab.map(close) }

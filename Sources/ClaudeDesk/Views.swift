@@ -156,6 +156,15 @@ struct Sidebar: View {
                                         .padding(.horizontal, 8).padding(.bottom, 6)
                                 }
                                 SessionList(group: model.liveSessions, depth: 0)
+                                let restartable = model.restartable.count
+                                if restartable > 0 {
+                                    Button { model.restartAllOnNewVersion() } label: {
+                                        Label("Restart \(restartable) on new Claude", systemImage: "arrow.up.circle")
+                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(RowButton())
+                                    .help("Stop and resume each idle session still on an old Claude version; conversations are kept")
+                                }
                             }
                             .padding(.bottom, 8)
                             .background(GeometryReader { inner in
@@ -448,12 +457,14 @@ struct SessionRow: View {
                 }
                 if let original = session.copiedFrom {
                     let name = model.sessions.first { $0.id == original }.map(model.title)
-                    Image(systemName: "doc.on.doc").font(.system(size: 10)).foregroundStyle(UI.dim)
+                    Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .medium)).foregroundStyle(UI.dim)
+                        .frame(width: 12, height: 12)
                         .help("A copy of “\(name ?? "an earlier session")”: Claude continued it in a copy"
                               + (name == nil ? "." : ". Both are kept; delete the one you don't need."))
                 }
                 if let old = model.oldVersions[session.id] {
-                    Image(systemName: "arrow.up.circle").font(.system(size: 10)).foregroundStyle(UI.dim)
+                    Image(systemName: "arrow.up.circle").font(.system(size: 11, weight: .medium)).foregroundStyle(UI.dim)
+                        .frame(width: 12, height: 12)
                         .help("Still on Claude \(old); a newer version is installed. ⋯ → Restart on new version")
                 }
                 if model.isAsking(session.id) {
