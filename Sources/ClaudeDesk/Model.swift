@@ -37,6 +37,10 @@ final class DeskModel: ObservableObject {
     @Published var listPick: String?
     /// Background sessions still on the version they started with after an update: id → that version.
     @Published var oldVersions: [String: String] = [:]
+    /// macOS says memory is tight: Claude's background service stops idle sessions then
+    /// (its log: "bg retire …: settled, idle 4h [low memory]").
+    @Published var memoryLow = false
+    private var memoryWatch: DispatchSourceMemoryPressure?
     /// What's being dragged in the sidebar: "session:<id>" or "project:<name>".
     var dragging: String?
     @Published var rightWidth: CGFloat = 340
@@ -56,6 +60,13 @@ final class DeskModel: ObservableObject {
     static weak var shared: DeskModel?
 
     init() {
+        let watch = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        watch.setEventHandler { [weak self, weak watch] in
+            guard let self, let event = watch?.data else { return }
+            self.memoryLow = !event.contains(.normal)
+        }
+        watch.resume()
+        memoryWatch = watch
         refresh()
         DeskModel.shared = self
         message = DeskState.loadProblem

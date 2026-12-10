@@ -27,6 +27,13 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     TabStrip()
+                    if model.memoryLow {
+                        Label("Memory is low: Claude may stop idle background sessions", systemImage: "memorychip")
+                            .font(.system(size: 12)).foregroundStyle(UI.accent)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(UI.accent.opacity(0.12))
+                    }
                     ZStack {
                         // Every tab's terminal stays in the window; switching only hides and shows them,
                         // so nothing is resized or re-added and Claude keeps its screen as drawn.
