@@ -1,6 +1,5 @@
 import AppKit
 import UserNotifications
-import WebKit
 import SwiftTerm
 import SwiftUI
 
@@ -96,14 +95,6 @@ enum Snapshot {
         // Which view has the keyboard, for checking focus bugs from outside.
         FileHandle.standardError.write("first responder: \(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none") \(((window.firstResponder as? NSTextView)?.delegate as? NSTextField)?.placeholderString ?? "")\n".data(using: .utf8)!)
         // A layer snapshot can't see Metal drawing: draw terminals with CoreGraphics for a moment.
-        // The preview (a web view) draws in another process: ask it for its own picture.
-        if let web = allSubviews(of: view).compactMap({ $0 as? WKWebView }).first {
-            web.takeSnapshot(with: nil) { image, _ in
-                guard let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-                      let png = rep.representation(using: .png, properties: [:]) else { return }
-                try? png.write(to: URL(fileURLWithPath: "/tmp/claude-desk-preview.png"))
-            }
-        }
         let terminals = allSubviews(of: view).compactMap { $0 as? TerminalView }
         FileHandle.standardError.write("terminals: \(terminals.count), shown: \(terminals.filter { !$0.isHiddenOrHasHiddenAncestor }.map { Int($0.frame.width) })\n".data(using: .utf8)!)
         terminals.forEach { try? $0.setUseMetal(false); $0.needsDisplay = true }

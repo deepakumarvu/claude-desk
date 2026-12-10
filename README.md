@@ -60,8 +60,6 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - model and how full its context is
   - what its tokens would cost at API prices (subagents included; nothing is billed per token on a subscription),
     and its working time (gaps over 5 minutes left out)
-  - files the session changed, grouped by folder (click to preview: Markdown formatted, HTML, images, PDFs; **Changes** shows the
-    file's git diff against the last commit)
   - pages it published to claude.ai
 - **Side terminal:** a plain shell in the session's folder, above the details panel.
 - **Drop files or folders** on a terminal to paste their paths; a dropped image is attached to the message.

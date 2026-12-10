@@ -38,12 +38,9 @@ struct ContentView: View {
                         // Every tab's terminal stays in the window; switching only hides and shows them,
                         // so nothing is resized or re-added and Claude keeps its screen as drawn.
                         ForEach(model.tabs) { tab in
-                            SessionPane(tab: tab, visible: tab.id == model.selectedTabId && model.previewPath == nil)
+                            SessionPane(tab: tab, visible: tab.id == model.selectedTabId)
                         }
-                        if let path = model.previewPath {
-                            // A file opens full width over the session; × or picking a tab goes back.
-                            PreviewColumn(path: path)
-                        } else if model.tabs.isEmpty {
+                        if model.tabs.isEmpty {
                             EmptyState()
                         }
                     }
@@ -854,38 +851,6 @@ struct RightPanel: View {
                             .help("Time while messages kept coming; gaps over 5 minutes are left out.")
                     }
                 }
-                PanelSection("Outputs") {
-                    let files = model.details?.editedFiles ?? []
-                    if files.isEmpty { Text("No files changed").foregroundStyle(UI.dim) }
-                    // Grouped by folder, newest edits first, so files with the same name can be told apart.
-                    ForEach(Outputs.grouped(files, base: model.selectedTab?.cwd ?? ""), id: \.folder) { group in
-                        HStack(spacing: 6) {
-                            Image(systemName: "folder").font(.system(size: 10))
-                            Text(group.label).lineLimit(1).truncationMode(.middle)
-                        }
-                        .font(.system(size: 11)).foregroundStyle(UI.dim).padding(.top, 4)
-                        .help(group.folder)
-                        ForEach(group.files, id: \.self) { path in
-                            Button { model.previewPath = path } label: {
-                                PanelLine(icon: "chevron.left.forwardslash.chevron.right",
-                                          text: (path as NSString).lastPathComponent)
-                                    .foregroundStyle(model.previewPath == path ? UI.accent : UI.text)
-                            }
-                            .buttonStyle(.plain)
-                            .help(path)
-                            .contextMenu {
-                                Button("Preview") { model.previewPath = path }
-                                Button("Open in its app") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-                                Button("Copy path") {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(path, forType: .string)
-                                }
-                            }
-                        }
-                        .padding(.leading, 12)
-                    }
-                }
                 let artifacts = model.details?.artifacts ?? []
                 if !artifacts.isEmpty {
                     PanelSection("Artifacts") {
@@ -981,30 +946,6 @@ enum Usage {
         let minutes = Int(seconds / 60)
         if minutes < 1 { return "<1 min" }
         return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
-    }
-}
-
-/// Files a session changed, grouped by the folder they're in.
-enum Outputs {
-    struct Group { let folder: String; let label: String; let files: [String] }
-
-    /// `files` is oldest edit first. Folders come newest edit first, and so do the files in each.
-    /// Folders inside `base` (the session's folder) are labelled relative to it; others with ~.
-    static func grouped(_ files: [String], base: String) -> [Group] {
-        var order: [String] = []
-        var byFolder: [String: [String]] = [:]
-        for path in files.reversed() {
-            let folder = (path as NSString).deletingLastPathComponent
-            if byFolder[folder] == nil { order.append(folder) }
-            byFolder[folder, default: []].append(path)
-        }
-        return order.map { folder in
-            let label: String
-            if !base.isEmpty, folder == base { label = (base as NSString).lastPathComponent }
-            else if !base.isEmpty, folder.hasPrefix(base + "/") { label = String(folder.dropFirst(base.count + 1)) }
-            else { label = (folder as NSString).abbreviatingWithTildeInPath }
-            return Group(folder: folder, label: label, files: byFolder[folder]!)
-        }
     }
 }
 

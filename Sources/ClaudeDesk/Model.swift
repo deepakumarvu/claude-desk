@@ -28,9 +28,6 @@ final class DeskModel: ObservableObject {
     private var refreshing = false
     @Published var showRightColumn = true { didSet { saveWorkspace() } }
     @Published var showSidebar = true { didSet { saveWorkspace() } }
-    @Published var previewPath: String?
-    /// The preview shows the file's git changes instead of the file.
-    @Published var previewDiff = false
     /// Row picked with ↑/↓ in the sidebar search results.
     @Published var searchPick = 0
     /// The sidebar row picked with ↑/↓ while the search box is empty (a session id).
@@ -73,8 +70,6 @@ final class DeskModel: ObservableObject {
         // `ClaudeDesk --open <session id>` opens that session on launch; `--search <words>` fills the search box.
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--search"), i + 1 < args.count { search = args[i + 1] }
-        if let i = args.firstIndex(of: "--preview"), i + 1 < args.count { previewPath = args[i + 1] }
-        previewDiff = args.contains("--changes")
         let workspace = state.workspace ?? Workspace()
         rightWidth = workspace.rightWidth
         sidebarWidth = workspace.sidebarWidth ?? 250
@@ -547,7 +542,6 @@ final class DeskModel: ObservableObject {
     }
 
     func select(_ tab: SessionTab) {
-        previewPath = nil
         listPick = nil
         seen(tab.sessionId)
         selectedTabId = tab.id

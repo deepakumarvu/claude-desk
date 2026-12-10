@@ -17,7 +17,6 @@ struct SessionInfo: Identifiable, Hashable {
 struct SessionDetails {
     var model: String?
     var contextTokens: Int?
-    var editedFiles: [String] = []
     var artifacts: [Artifact] = []
     var cost: Double = 0             // API-price estimate, subagents included
     var unpricedModels = false       // some tokens came from a model without a known price
@@ -177,7 +176,6 @@ enum Claude {
     private final class DetailsReader {
         var offset: UInt64 = 0
         var details = SessionDetails()
-        var seen = Set<String>()
         var publishCalls = Set<String>()         // tool_use ids of artifact publishes
         var artifacts: [String: Artifact] = [:]  // by slug; the latest title wins
         var order: [String] = []
@@ -222,11 +220,6 @@ enum Claude {
                         if artifacts[page.slug] == nil { order.append(page.slug) }
                         artifacts[page.slug] = page
                     }
-                    guard item["type"] as? String == "tool_use",
-                          ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(name),
-                          let path = (item["input"] as? [String: Any])?["file_path"] as? String,
-                          seen.insert(path).inserted else { continue }
-                    details.editedFiles.append(path)
                 }
             } }
             details.artifacts = order.compactMap { artifacts[$0] }
