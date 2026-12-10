@@ -491,7 +491,38 @@ final class DeskModel: ObservableObject {
     var otherProjects: [String] { state.projects.filter { !$0.value.pinned }.keys.sorted() }
 
     func sessions(inProject name: String) -> [SessionInfo] {
-        sessions.filter { state.project(of: $0.id) == name && !state.meta($0.id).pinned }
+        sessions.filter { state.project(of: $0.id) == name && !state.meta($0.id).pinned && !isArchived($0) }
+    }
+
+    // MARK: - archive
+
+    func isArchived(_ session: SessionInfo) -> Bool { state.meta(session.id).archived == true }
+    /// Archived sessions, newest first, for the "Archived (N)" list.
+    var archivedSessions: [SessionInfo] { sessions.filter(isArchived) }
+    @Published var showArchived = false
+
+    func setArchived(_ session: SessionInfo, _ archived: Bool) {
+        update(session.id) { $0.archived = archived ? true : nil }
+        objectWillChange.send()
+    }
+
+    /// Recents with no message for 30 days: the "Archive older than 30 days" action takes these.
+    var staleRecents: [SessionInfo] {
+        let cutoff = Date().addingTimeInterval(-30 * 86_400)
+        return looseSessions.filter { $0.modified < cutoff }
+    }
+
+    func archiveStale() {
+        let stale = staleRecents
+        let alert = NSAlert()
+        alert.messageText = "Archive \(stale.count) session\(stale.count == 1 ? "" : "s") with no message for 30 days?"
+        alert.informativeText = "They leave Recents. Search and ⌘P still find them, and opening one brings it back. Nothing is deleted."
+        alert.addButton(withTitle: "Archive")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        for session in stale { state.sessions[session.id, default: SessionMeta()].archived = true }
+        state.save()
+        objectWillChange.send()
     }
 
     /// The topmost listed ancestor. A session and its forks are one family and sit together:
@@ -536,7 +567,7 @@ final class DeskModel: ObservableObject {
     var looseSessions: [SessionInfo] {
         let live = liveRoots
         return sessions.filter {
-            !live.contains(root(of: $0.id)) && state.project(of: $0.id) == nil && !isPinned($0)
+            !live.contains(root(of: $0.id)) && state.project(of: $0.id) == nil && !isPinned($0) && !isArchived($0)
         }
     }
 
@@ -645,6 +676,7 @@ final class DeskModel: ObservableObject {
 
     /// Open a saved session: switch to its tab, else attach to it, starting it in the background first if needed.
     func open(_ session: SessionInfo) {
+        if isArchived(session) { setArchived(session, false) }   // opening one brings it back
         if let tab = tabs.first(where: { $0.sessionId == session.id }) { return select(tab) }
         if let live = running[session.id], live.kind == "interactive" {
             message = "“\(title(session))” is open in another terminal (pid \(live.pid ?? 0)). Close it there first."

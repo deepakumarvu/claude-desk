@@ -219,6 +219,25 @@ struct Sidebar: View {
                                     }
                                     .buttonStyle(RowButton())
                                 }
+                                let stale = model.staleRecents.count
+                                if stale > 0 {
+                                    Button { model.archiveStale() } label: {
+                                        Label("Archive older than 30 days (\(stale))", systemImage: "archivebox")
+                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(RowButton())
+                                }
+                                let archived = model.archivedSessions
+                                if !archived.isEmpty {
+                                    Button { model.showArchived.toggle() } label: {
+                                        Label("Archived (\(archived.count))", systemImage: model.showArchived ? "chevron.down" : "chevron.right")
+                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(RowButton())
+                                    if model.showArchived {
+                                        ForEach(archived) { SessionRow(session: $0, depth: 0) }
+                                    }
+                                }
                             }
                             .padding(.bottom, 12)
                         }
@@ -467,8 +486,13 @@ struct SessionRow: View {
                     Image(systemName: "arrow.turn.down.right").font(.system(size: 9)).foregroundStyle(UI.dim)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.title(session)).lineLimit(1)
-                        .fontWeight(isOpen ? .medium : .regular)
+                    HStack(spacing: 6) {
+                        Text(model.title(session)).lineLimit(1)
+                            .fontWeight(isOpen ? .medium : .regular)
+                        if model.isArchived(session), !model.showArchived || !model.search.isEmpty {   // not inside the Archived list
+                            ArchivedTag()
+                        }
+                    }
                     if let past = model.matchedPastTitle(session) {
                         Text("was: \(past)").font(.system(size: 11)).foregroundStyle(UI.dim).lineLimit(1)
                     }
@@ -544,6 +568,11 @@ struct SessionRow: View {
             Button("Open") { model.open(session) }
             Button("Fork") { model.fork(session) }
             Button(meta.pinned ? "Unpin" : "Pin") { model.togglePin(session) }
+            if model.isArchived(session) {
+                Button("Unarchive") { model.setArchived(session, false) }
+            } else if running == nil, !meta.pinned {
+                Button("Archive") { model.setArchived(session, true) }
+            }
             Button("Rename…") { model.rename(session) }
             Button("Copy resume command") { model.copyResumeCommand(session) }
             Menu("Move to project") {
@@ -1019,5 +1048,14 @@ struct PanelLine: View {
             Image(systemName: icon).foregroundStyle(UI.dim).frame(width: 16)
             Text(text).lineLimit(1).truncationMode(.middle)
         }
+    }
+}
+
+/// "Archived" next to a session's name in search and ⌘P.
+struct ArchivedTag: View {
+    var body: some View {
+        Text("Archived").font(.system(size: 10)).foregroundStyle(UI.dim)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .overlay(Capsule().stroke(UI.dim.opacity(0.6)))
     }
 }

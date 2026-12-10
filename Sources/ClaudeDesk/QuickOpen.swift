@@ -79,6 +79,7 @@ struct QuickOpenRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(model.title(session)).lineLimit(1)
+            if model.isArchived(session) { ArchivedTag() }
             if let project = model.state.project(of: session.id) {
                 Text(project).foregroundStyle(UI.dim).lineLimit(1)
             }

@@ -15,6 +15,7 @@ struct SessionMeta: Codable, Hashable {
     var name: String?        // custom name, wins over Claude's title
     var collapsed: Bool?     // forks hidden under this session in the sidebar
     var renamedAt: Date?     // when `name` was set; the latest rename (here or /rename) wins
+    var archived: Bool?      // hidden from Recents and projects; search and ⌘P still find it
 }
 
 /// The window as you left it, restored on launch.
