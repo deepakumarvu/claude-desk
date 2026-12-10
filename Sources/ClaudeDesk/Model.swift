@@ -632,11 +632,17 @@ final class DeskModel: ObservableObject {
     /// tab position. The conversation is kept; only the process is new.
     func restartOnNewVersion(_ session: SessionInfo) {
         guard let short = running[session.id]?.id else { return }
+        let pid = running[session.id]?.pid
         let index = tabs.firstIndex { $0.sessionId == session.id }
         tabs.filter { $0.sessionId == session.id }.forEach(close)
         message = "Restarting on the new version…"
         Task.detached {
             Claude.shell("claude stop \(short)")
+            // `claude stop` returns about a second before the process exits (and `claude agents` drops it
+            // at once). Resuming while it still lives starts a new, empty session, so wait for the process.
+            if let pid {
+                for _ in 0..<100 where kill(Int32(pid), 0) == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
+            }
             await MainActor.run {
                 self.startAndAttach(resuming: session.id, title: self.title(session), cwd: session.cwd, at: index)
             }
