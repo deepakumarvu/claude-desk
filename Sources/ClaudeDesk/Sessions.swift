@@ -121,6 +121,37 @@ enum Claude {
         return a.lastPathComponent
     }
 
+    /// Why a background session last stopped, from `~/.claude/daemon.log`:
+    ///   "bg retire <id>: settled, idle 4h [low memory]" then "bg settled <id> (done)": stopped to free memory
+    ///   "bg retire <id>: settled, idle 12h" then "(done)": stopped after a long idle
+    ///   "bg settled <id> (killed)" with no retire: `claude stop` (from a terminal or another app)
+    /// nil when the log doesn't say (a Mac restart writes nothing).
+    nonisolated static func stopReason(log: String, shortId: String) -> String? {
+        var retire: String?, reason: String?
+        for line in log.split(separator: "\n") where line.contains(" \(shortId)") {
+            if line.contains("bg claimed-spare \(shortId)") || line.contains("bg spawned \(shortId)") {
+                retire = nil; reason = nil                       // started again: only the last stop counts
+            } else if let range = line.range(of: "bg retire \(shortId): ") {
+                retire = String(line[range.upperBound...])
+            } else if line.contains("bg settled \(shortId) (") {
+                if let retire {
+                    let idle = retire.range(of: #"idle \w+"#, options: .regularExpression).map { String(retire[$0]) } ?? "idle"
+                    reason = retire.contains("[low memory]")
+                        ? "Claude stopped it to free memory (it was \(idle))."
+                        : "Claude stopped it after it sat \(idle)."
+                } else if line.contains("(killed)") {
+                    reason = "It was stopped with `claude stop` (from a terminal or another app)."
+                } else {
+                    reason = "Its process exited."
+                }
+                retire = nil
+            }
+        }
+        return reason
+    }
+
+    static var daemonLog: URL { home.appendingPathComponent(".claude/daemon.log") }
+
     static func startBackground(resuming sessionId: String?, fork: Bool = false, in directory: String) -> String? {
         var flags = sessionId.map { " --resume \($0)" } ?? ""
         if fork { flags += " --fork-session" }

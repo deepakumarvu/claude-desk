@@ -97,7 +97,7 @@ struct SessionPane: View {
         if tab.ended {
             VStack(spacing: 10) {
                 Text("This session stopped").font(.system(size: 15, weight: .semibold))
-                Text("It ended outside Claude Desk (a restart, or `claude stop`). The conversation is saved.")
+                Text((tab.endReason ?? "It ended outside Claude Desk (a restart, or `claude stop`).") + " The conversation is saved.")
                     .foregroundStyle(UI.dim)
                 Button("Resume") { model.resume(tab) }.keyboardShortcut(.defaultAction).tint(UI.accent)
             }

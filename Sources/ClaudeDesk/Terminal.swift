@@ -138,6 +138,7 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
     }
     /// The session stopped by itself (not closed here): the tab stays, offering to resume it.
     @Published var ended = false
+    @Published var endReason: String?   // why it stopped, from Claude's background-service log
     var closedHere = false
     var onExit: (() -> Void)?
     private var shellWatcher: ShellWatcher?

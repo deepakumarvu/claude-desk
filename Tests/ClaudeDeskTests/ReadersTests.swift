@@ -306,3 +306,34 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.copiedFrom([derived(sessions)], own: "me") == nil)
     }
 }
+
+@Suite struct StopReasonTests {
+    // Lines as Claude's background service writes them.
+    static let log = """
+    [2026-11-09T07:32:58.995Z] [bg] bg claimed-spare a3ac1acd (slash)
+    [2026-11-09T15:33:15.416Z] [bg] bg retire a3ac1acd: idle-prompt, idle 8h
+    [2026-11-09T15:33:16.304Z] [bg] bg settled a3ac1acd (done)
+    [2026-11-10T09:47:36.137Z] [bg] bg claimed-spare a3ac1acd (fleet)
+    [2026-11-10T13:52:42.208Z] [bg] bg retire a3ac1acd: settled, idle 4h [low memory]
+    [2026-11-10T13:52:59.985Z] [bg] bg settled a3ac1acd (done)
+    [2026-11-11T06:28:57.253Z] [bg] bg retire 03a8692e: settled, idle 12h
+    [2026-11-11T06:28:58.542Z] [bg] bg settled 03a8692e (done)
+    [2026-12-07T19:37:10.377Z] [bg] bg claimed-spare 9db30c97 (fleet)
+    [2026-12-07T19:44:46.770Z] [bg] bg settled 9db30c97 (killed)
+    [2026-12-07T19:50:00.000Z] [bg] bg claimed-spare 5fde3c83 (shell)
+    """
+
+    @Test(arguments: [
+        ("a3ac1acd", "Claude stopped it to free memory (it was idle 4h)."),   // the last stop counts
+        ("03a8692e", "Claude stopped it after it sat idle 12h."),
+        ("9db30c97", "It was stopped with `claude stop` (from a terminal or another app)."),
+    ])
+    func reason(_ id: String, _ expected: String) {
+        #expect(Claude.stopReason(log: Self.log, shortId: id) == expected)
+    }
+
+    @Test(arguments: ["5fde3c83", "ffffffff"])   // still running / not in the log
+    func noReason(_ id: String) {
+        #expect(Claude.stopReason(log: Self.log, shortId: id) == nil)
+    }
+}

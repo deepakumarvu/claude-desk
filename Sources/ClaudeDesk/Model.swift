@@ -826,6 +826,13 @@ final class DeskModel: ObservableObject {
             if !tab.closedHere {
                 tab.ended = true
                 tab.shell?.terminate()
+                // The log line lands as the process exits: read it a moment later.
+                let short = tab.shortId
+                DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+                    let log = (try? String(contentsOf: Claude.daemonLog, encoding: .utf8)) ?? ""
+                    let reason = Claude.stopReason(log: log, shortId: short)
+                    DispatchQueue.main.async { tab.endReason = reason }
+                }
                 return
             }
             self.removeTab(tab)
