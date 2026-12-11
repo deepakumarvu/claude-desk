@@ -337,3 +337,23 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.stopReason(log: Self.log, shortId: id) == nil)
     }
 }
+
+@Suite struct LocalFileLinkTests {
+    let files: Set<String> = ["/Users/me/Downloads/report.html", "/Users/me/a.swift", NSHomeDirectory() + "/notes.md"]
+    @Test(arguments: [
+        ("/Users/me/Downloads/report.html.", "/Users/me/Downloads/report.html"),   // full stop after it
+        ("/Users/me/Downloads/report.html", "/Users/me/Downloads/report.html"),
+        ("/Users/me/Downloads/report.html),", "/Users/me/Downloads/report.html"),
+        ("/Users/me/a.swift:12:4", "/Users/me/a.swift"),
+        ("file:///Users/me/a.swift", "/Users/me/a.swift"),
+        ("~/notes.md.", NSHomeDirectory() + "/notes.md"),
+    ])
+    func opens(_ link: String, _ path: String) {
+        #expect(DeskTerminalView.localFile(link, exists: files.contains)?.path == path)
+    }
+
+    @Test(arguments: ["/Users/me/missing.html", "Downloads/report.html", "https://example.com/a"])
+    func leavesAlone(_ link: String) {
+        #expect(DeskTerminalView.localFile(link, exists: files.contains) == nil)
+    }
+}

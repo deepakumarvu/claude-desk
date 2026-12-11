@@ -11,6 +11,32 @@ final class DeskTerminalView: LocalProcessTerminalView {
         registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { .init($0) })
     }
 
+    // A clicked path to a file (e.g. "/Users/me/Downloads/report.html." at the end of a sentence) opens it;
+    // SwiftTerm's own check only takes URLs with a scheme. Apps and programs are shown in Finder, not run.
+    override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+        guard let file = Self.localFile(request.link, exists: { FileManager.default.fileExists(atPath: $0) }) else {
+            return super.requestOpenLink(source: source, request: request)
+        }
+        let runnable = file.pathExtension == "app" || FileManager.default.isExecutableFile(atPath: file.path)
+            && !((try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false)
+        if runnable { NSWorkspace.shared.activateFileViewerSelecting([file]) } else { NSWorkspace.shared.open(file) }
+    }
+
+    /// The existing file a link names: an absolute or ~ path (or file:// URL), with trailing sentence
+    /// punctuation and a :line or :line:column suffix dropped when the path only exists without them.
+    nonisolated static func localFile(_ link: String, exists: (String) -> Bool) -> URL? {
+        var path = link.hasPrefix("file://") ? (URL(string: link)?.path ?? "") : link
+        if path.hasPrefix("~/") { path = NSHomeDirectory() + path.dropFirst() }
+        guard path.hasPrefix("/") else { return nil }
+        var tries = [path]
+        let trimmed = String(path.reversed().drop { ".,;:!?)]}'\"`".contains($0) }.reversed())
+        tries.append(trimmed)
+        if let range = trimmed.range(of: #"(:\d+){1,2}$"#, options: .regularExpression) {
+            tries.append(String(trimmed[..<range.lowerBound]))
+        }
+        return tries.first(where: exists).map { URL(fileURLWithPath: $0) }
+    }
+
     // Dropping files or folders pastes their paths at the cursor, spaces and quotes escaped, as Ghostty does.
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         let pasteboard = sender.draggingPasteboard
