@@ -154,6 +154,8 @@ struct Sidebar: View {
                     }
                     .padding(.bottom, 12)
                 }
+            } else if let list = model.sideList {
+                SideListView(list: list)
             } else {
                 GeometryReader { geo in
                     VStack(spacing: 0) {
@@ -219,46 +221,17 @@ struct Sidebar: View {
                                     }
                                     .buttonStyle(RowButton())
                                 }
-                                let stale = model.staleRecents.count
-                                if stale > 0 {
-                                    Button { model.archiveStale() } label: {
-                                        Label("Archive older than 30 days (\(stale))", systemImage: "archivebox")
-                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                    .buttonStyle(RowButton())
-                                }
-                                let archived = model.archivedSessions
-                                if !archived.isEmpty {
-                                    Button { model.showArchived.toggle() } label: {
-                                        Label("Archived (\(archived.count))", systemImage: model.showArchived ? "chevron.down" : "chevron.right")
-                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                    .buttonStyle(RowButton())
-                                    if model.showArchived {
-                                        ForEach(archived) { SessionRow(session: $0, depth: 0) }
-                                    }
-                                }
-                                // Started by scripts (the review agent); opening one moves it to Live.
-                                let automated = model.automatedSessions
-                                if !automated.isEmpty {
-                                    Button { model.showAutomated.toggle() } label: {
-                                        Label("Background sessions (\(automated.count))", systemImage: model.showAutomated ? "chevron.down" : "chevron.right")
-                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                    .buttonStyle(RowButton())
-                                    if model.showAutomated {
-                                        ForEach(automated) { SessionRow(session: $0, depth: 0) }
-                                    }
-                                }
                             }
                             .padding(.bottom, 12)
                         }
                         .onChange(of: model.listPick) { if let id = model.listPick { scroll.scrollTo(id) } }
                         }
+
                     }
                 }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
         .padding(.horizontal, 6)
         .background(UI.sidebar)
     }
@@ -501,7 +474,7 @@ struct SessionRow: View {
                     HStack(spacing: 6) {
                         Text(model.title(session)).lineLimit(1)
                             .fontWeight(isOpen ? .medium : .regular)
-                        if model.isArchived(session), !model.showArchived || !model.search.isEmpty {   // not inside the Archived list
+                        if model.isArchived(session), model.sideList != .archived || !model.search.isEmpty {   // not inside the Archived list
                             ArchivedTag()
                         }
                     }
@@ -1126,5 +1099,80 @@ struct SidewaysScroll<Content: View>: NSViewRepresentable {
 
     private func report(_ coordinator: Coordinator) -> ([UUID: CGRect]) -> Void {
         { frames in coordinator.frames = frames }
+    }
+}
+
+
+/// One row pinned to the bottom of the sidebar: Background and Archived, each showing its list in place.
+struct SidebarFooter: View {
+    @EnvironmentObject var model: DeskModel
+
+    var body: some View {
+        let background = model.automatedSessions.count, archived = model.archivedSessions.count
+        let stale = model.staleRecents.count
+        if background > 0 || archived > 0 || stale > 0 {
+            VStack(spacing: 0) {
+                Rectangle().fill(UI.border).frame(height: 1).padding(.horizontal, 4)
+                HStack(spacing: 2) {
+                    if background > 0 { item(.background, "Background", background, "hourglass") }
+                    if archived > 0 || stale > 0 { item(.archived, "Archived", archived, "archivebox") }
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            }
+            .background(UI.sidebar)
+        }
+    }
+
+    private func item(_ list: DeskModel.SideList, _ name: String, _ count: Int, _ icon: String) -> some View {
+        let on = model.sideList == list
+        return Button { model.sideList = on ? nil : list } label: {
+            Label("\(name) \(count)", systemImage: icon)
+                .font(.system(size: 12))
+                .foregroundStyle(on ? UI.text : UI.dim)
+        }
+        .buttonStyle(RowButton())
+        .fixedSize()
+    }
+}
+
+/// Background or Archived sessions, shown in place of the usual sidebar sections.
+struct SideListView: View {
+    @EnvironmentObject var model: DeskModel
+    let list: DeskModel.SideList
+
+    var body: some View {
+        let sessions = list == .background ? model.automatedSessions : model.archivedSessions
+        let stale = model.staleRecents.count
+        VStack(alignment: .leading, spacing: 1) {
+            Button { model.sideList = nil } label: {
+                Label(list == .background ? "Background sessions" : "Archived", systemImage: "chevron.left")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(RowButton())
+            .help("Back to all sessions")
+            Text(list == .background ? "Started by scripts. They don't notify; open one to see it under Live."
+                                     : "Hidden from Recents. Opening one brings it back.")
+                .font(.system(size: 11)).foregroundStyle(UI.dim).padding(.horizontal, 8).padding(.bottom, 4)
+            if list == .archived && stale > 0 {
+                Button { model.archiveStale() } label: {
+                    Label("Archive older than 30 days (\(stale))", systemImage: "archivebox")
+                        .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(RowButton())
+            }
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) {
+                        if sessions.isEmpty {
+                            Text("Nothing here").font(.system(size: 12)).foregroundStyle(UI.dim).padding(8)
+                        }
+                        ForEach(sessions) { SessionRow(session: $0, depth: 0) }
+                    }
+                    .padding(.bottom, 12)
+                }
+                .onChange(of: model.listPick) { if let id = model.listPick { scroll.scrollTo(id) } }
+            }
+        }
     }
 }

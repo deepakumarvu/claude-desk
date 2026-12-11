@@ -51,15 +51,17 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
 - **Background sessions:** sessions whose id a script wrote to `~/.claude/claude-desk-background.txt` (one per
-  line; the review agent's `message.sh` does) sit folded under **Background sessions (N)** at the bottom of the
-  sidebar, not in Live or Recents, and never notify. Open one and it is an ordinary session while its tab is open.
+  line; the review agent's `message.sh` does) stay out of Live and Recents and never notify. Open one and it is an
+  ordinary session while its tab is open.
+- **Sidebar footer:** **Background N · Archived N**, pinned at the bottom; each shows its list in place of the
+  sidebar (← to go back). Archived also holds **Archive older than 30 days (N)**.
 - **Session links:** `claudedesk://open/<session id>` (full id) brings the app forward and opens that session:
   its tab if open, else it resumes in a new tab. Pages like tickets.localhost use it for "Open in Claude Desk".
   `claudedesk://new?prompt=…&cwd=/folder&title=…` starts a new session with that prompt, after a dialog shows
   the prompt and you click Start (any web page can fire a link; Return cancels).
-- **Archive:** ⋯ → **Archive** hides a session from Recents and projects; **Archive older than 30 days (N)** under
-  Recents does it for every Recent with no message in 30 days (asks first). Search and ⌘P still find them (tagged
-  "Archived"), **Archived (N)** at the bottom lists them, and opening one brings it back. Nothing is deleted.
+- **Archive:** ⋯ → **Archive** hides a session from Recents and projects; **Archive older than 30 days (N)** (in the
+  footer's Archived list) does it for every Recent with no message in 30 days (asks first). Search and ⌘P still find
+  them (tagged "Archived"), and opening one brings it back. Nothing is deleted.
 - **Split view:** two sessions side by side: ⌘D and pick any session (it opens if it isn't in a tab), or right-click a
   tab → **Open beside**. Drag the line between
   them to resize; click a pane to type in it (its tab gets the orange line). Picking another tab closes the split.

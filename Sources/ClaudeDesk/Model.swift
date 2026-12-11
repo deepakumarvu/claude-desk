@@ -572,7 +572,9 @@ final class DeskModel: ObservableObject {
     func isArchived(_ session: SessionInfo) -> Bool { state.meta(session.id).archived == true }
     /// Archived sessions, newest first, for the "Archived (N)" list.
     var archivedSessions: [SessionInfo] { sessions.filter(isArchived) }
-    @Published var showArchived = false
+    /// The sidebar shows one of these lists in place of the usual sections (picked in its footer).
+    enum SideList { case background, archived }
+    @Published var sideList: SideList?
 
     func setArchived(_ session: SessionInfo, _ archived: Bool) {
         update(session.id) { $0.archived = archived ? true : nil }
@@ -651,7 +653,6 @@ final class DeskModel: ObservableObject {
     /// ~/.claude/claude-desk-background.txt. They sit under "Background sessions" and never notify,
     /// until you open one: then it is an ordinary session (Live, notifications) while its tab is open.
     @Published var automatedIds: Set<String> = []
-    @Published var showAutomated = false
 
     func isAutomated(_ id: String) -> Bool {
         automatedIds.contains(id) && !tabs.contains { $0.sessionId == id }
@@ -691,6 +692,11 @@ final class DeskModel: ObservableObject {
 
     /// Every session row on screen, top to bottom: pins, Live, open projects, Recents.
     var sidebarOrder: [SessionInfo] {
+        switch sideList {
+        case .background: return automatedSessions
+        case .archived: return archivedSessions
+        case nil: break
+        }
         let pinned = pins.flatMap { pin -> [SessionInfo] in
             switch pin {
             case .session(let id): return treeOrder(pinnedGroup(id))
