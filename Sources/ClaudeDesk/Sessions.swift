@@ -67,6 +67,35 @@ enum Claude {
         return false
     }
 
+    /// The first line of Claude's last written reply (read from the transcript's end), markdown marks dropped.
+    /// Reads the last 256 KB first; when that holds only tool calls (a session resumed for a quick step),
+    /// the whole file.
+    static func lastReply(_ file: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        for start in size > 262_144 ? [size - 262_144, 0] : [0] {
+            try? handle.seek(toOffset: start)
+            let text = String(decoding: handle.readDataToEndOfFile(), as: UTF8.self)
+            let records = text.split(separator: "\n").reversed().compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            if let reply = firstLineOfLastReply(records) { return reply }
+        }
+        return nil
+    }
+
+    /// `records` newest first.
+    nonisolated static func firstLineOfLastReply(_ records: [[String: Any]]) -> String? {
+        for record in records where record["type"] as? String == "assistant" {
+            let blocks = (record["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
+            let text = blocks.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
+            let line = text.split(separator: "\n").lazy
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#*-> \t")).replacingOccurrences(of: "**", with: "") }
+                .first { !$0.isEmpty }
+            if let line { return line }
+        }
+        return nil
+    }
+
     static func isInterruptMarker(_ record: [String: Any]) -> Bool {
         let content = (record["message"] as? [String: Any])?["content"]
         let text = (content as? String) ?? ((content as? [[String: Any]])?.first?["text"] as? String) ?? ""

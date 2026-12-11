@@ -392,3 +392,21 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(!DeskModel.idleLongEnough(status: "idle", lastMessage: nil, now: Self.now))
     }
 }
+
+@Suite struct LastReplyTests {
+    static func reply(_ blocks: [[String: Any]]) -> [String: Any] { ["type": "assistant", "message": ["content": blocks]] }
+
+    @Test func takesTheNewestReplyWithText() {
+        let records: [[String: Any]] = [   // newest first
+            Self.reply([["type": "tool_use", "name": "Bash"]]),                       // the self-stop call: no text
+            ["type": "user", "message": ["content": "tool result"]],
+            Self.reply([["type": "text", "text": "\n## **Posted 3 comments** on #187\nDetails below"]]),
+            Self.reply([["type": "text", "text": "Starting the review"]]),
+        ]
+        #expect(Claude.firstLineOfLastReply(records) == "Posted 3 comments on #187")
+    }
+
+    @Test func noReplyYet() {
+        #expect(Claude.firstLineOfLastReply([["type": "user", "message": ["content": "hi"]]]) == nil)
+    }
+}

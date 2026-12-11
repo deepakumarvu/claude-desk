@@ -282,6 +282,10 @@ final class DeskModel: ObservableObject {
             let sessions = Claude.allSessions()
             let running = Claude.running()
             let automated = Claude.automatedIds()
+            // Background sessions' last reply, shown under each in the Background list.
+            let replies = Dictionary(sessions.filter { automated.contains($0.id) }.compactMap { s in
+                Claude.lastReply(s.file).map { (s.id, $0) }
+            }, uniquingKeysWith: { a, _ in a })
             let details = detailsFile.map(Claude.details(of:))
             let branch = cwd.map { Claude.shell("git branch --show-current 2>/dev/null", in: $0) }
             // A new or forked session has no transcript until its first message: list it from the running list.
@@ -295,6 +299,7 @@ final class DeskModel: ObservableObject {
             await MainActor.run {
                 self.refreshing = false
                 if self.automatedIds != automated { self.automatedIds = automated }
+                if self.lastReplies != replies { self.lastReplies = replies }
                 self.sessions = unsaved + sessions
                 self.setRunning(running)
                 let all = self.sessions
@@ -654,6 +659,15 @@ final class DeskModel: ObservableObject {
     /// ~/.claude/claude-desk-background.txt. They sit under "Background sessions" and never notify,
     /// until you open one: then it is an ordinary session (Live, notifications) while its tab is open.
     @Published var automatedIds: Set<String> = []
+    @Published var lastReplies: [String: String] = [:]
+
+    /// "running" or "stopped 14:45", then Claude's last reply.
+    func backgroundNote(_ session: SessionInfo) -> String {
+        let when = running[session.id] != nil ? "running"
+            : "stopped " + session.modified.formatted(Calendar.current.isDateInToday(session.modified)
+                ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute())
+        return [when, lastReplies[session.id]].compactMap { $0 }.joined(separator: " · ")
+    }
 
     func isAutomated(_ id: String) -> Bool {
         automatedIds.contains(id) && !tabs.contains { $0.sessionId == id }

@@ -449,6 +449,7 @@ struct SessionRow: View {
     let depth: Int
     var forkCount = 0
     var picked = false   // highlighted with ↑/↓ in search results
+    var note: String? = nil   // a grey line under the name (Background list)
     @State private var hover = false
 
     var body: some View {
@@ -480,6 +481,9 @@ struct SessionRow: View {
                     }
                     if let past = model.matchedPastTitle(session) {
                         Text("was: \(past)").font(.system(size: 11)).foregroundStyle(UI.dim).lineLimit(1)
+                    }
+                    if let note {
+                        Text(note).font(.system(size: 11)).foregroundStyle(UI.dim).lineLimit(2).help(note)
                     }
                 }
                 Spacer(minLength: 4)
@@ -1167,7 +1171,9 @@ struct SideListView: View {
                         if sessions.isEmpty {
                             Text("Nothing here").font(.system(size: 12)).foregroundStyle(UI.dim).padding(8)
                         }
-                        ForEach(sessions) { SessionRow(session: $0, depth: 0) }
+                        ForEach(sessions) { session in
+                            SessionRow(session: session, depth: 0, note: list == .background ? model.backgroundNote(session) : nil)
+                        }
                     }
                     .padding(.bottom, 12)
                 }

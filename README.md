@@ -56,7 +56,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   line; the review agent's `message.sh` does) stay out of Live and Recents and never notify. Open one and it is an
   ordinary session while its tab is open.
   One with no open tab that has been idle with no new message for an hour is stopped (its conversation stays;
-  opening it resumes it).
+  opening it resumes it). Each row shows "running" or when it stopped, and the first line of Claude's last reply.
 - **Sidebar footer:** **Background N · Archived N**, pinned at the bottom; each shows its list in place of the
   sidebar (← to go back). Archived also holds **Archive older than 30 days (N)**.
 - **Session links:** `claudedesk://open/<session id>` (full id) brings the app forward and opens that session:
