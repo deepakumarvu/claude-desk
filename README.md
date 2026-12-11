@@ -121,6 +121,7 @@ with a lasting certificate it asks once instead of after every build.
 |---|---|
 | ⌘N | New session |
 | ⌘P | Go to a session by name |
+| ⌘← / ⌘→ | Start / end of the line being typed (Ctrl+A / Ctrl+E), as in Ghostty |
 | ⌘W | Close the open tab: 1 keeps the session running, 2 stops it, 3 reloads the tab (redraws it, e.g. a missing input box), Escape cancels. Reload is also on a tab's right-click menu |
 | ⌘D | Split: pick a session (⌘P box) to show beside this one; again to close the split |
 | ⌘K | Search the sidebar |
