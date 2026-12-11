@@ -66,6 +66,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private var snapshotSignal: DispatchSourceSignal?
 
+    // Links like claudedesk://open/<session id> (from the review pages) open that session. Taken here, not
+    // through SwiftUI, which would open a second window for each link.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openLink(_:reply:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @objc func openLink(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let id = DeskModel.sessionId(inLink: text) else { return }
+        Task { @MainActor in DeskModel.shared?.open(sessionId: id, tries: 10) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A SwiftPM binary isn't an .app bundle: ask for a Dock icon and focus explicitly.
         NSApp.setActivationPolicy(.regular)

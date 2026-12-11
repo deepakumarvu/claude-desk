@@ -357,3 +357,15 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskTerminalView.localFile(link, exists: files.contains) == nil)
     }
 }
+
+@Suite struct SessionLinkTests {
+    @Test(arguments: [
+        ("claudedesk://open/1CC55286-0757-4f8b-949f-171519d7f0b3", "1cc55286-0757-4f8b-949f-171519d7f0b3"),
+        ("claudedesk://open/1cc55286", nil),                              // short ids could match two
+        ("claudedesk://delete/1cc55286-0757-4f8b-949f-171519d7f0b3", nil),
+        ("https://open/1cc55286-0757-4f8b-949f-171519d7f0b3", nil),
+    ] as [(String, String?)])
+    func reads(_ link: String, _ id: String?) {
+        #expect(DeskModel.sessionId(inLink: link) == id)
+    }
+}

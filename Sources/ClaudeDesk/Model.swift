@@ -420,9 +420,21 @@ final class DeskModel: ObservableObject {
     }
 
     /// A notification was clicked: bring the window forward on that session.
-    func open(sessionId: String) {
+    /// `tries` > 0 waits for the session list (a link can start the app) and says so if it never shows up.
+    func open(sessionId: String, tries: Int = 0) {
         NSApp.activate(ignoringOtherApps: true)
-        if let session = sessions.first(where: { $0.id == sessionId }) { open(session) }
+        if let session = sessions.first(where: { $0.id == sessionId }) { return open(session) }
+        guard tries > 0 else { return }
+        if tries == 1 { message = "No session \(sessionId.prefix(8)) found."; return }
+        refresh()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.open(sessionId: sessionId, tries: tries - 1) }
+    }
+
+    /// The session id in claudedesk://open/<id> (a full id: a short one could match two sessions).
+    nonisolated static func sessionId(inLink link: String) -> String? {
+        guard let url = URL(string: link), url.scheme == "claudedesk", url.host == "open" else { return nil }
+        let id = url.lastPathComponent.lowercased()
+        return UUID(uuidString: id) == nil ? nil : id
     }
 
     /// The latest rename wins, whether made here or with /rename; then Claude's own title. An untitled

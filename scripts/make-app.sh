@@ -39,6 +39,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$(git rev-list --count HEAD 2>/dev/null || echo 1)</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>Claude Desk session link</string>
+    <key>CFBundleURLSchemes</key><array><string>claudedesk</string></array>
+  </dict></array>
   <key>NSMicrophoneUsageDescription</key><string>Claude Code's voice input records from the microphone in a session.</string>
 </dict></plist>
 PLIST
