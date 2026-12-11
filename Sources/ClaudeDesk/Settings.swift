@@ -9,6 +9,7 @@ enum Pref {
     static let sound = "notificationSound"        // "default", "none", or a Mac alert sound name (Glass, Ping…)
     static let notifyAsk = "notifyWhenAsking"     // Bool, default on: a session stopped on a permission prompt
     static let askSound = "askingSound"           // as `sound`, for those
+    static let keepAwake = "keepMacAwake"         // Bool, default on: no idle sleep while the app is open
 
     /// The Mac alert sounds; make-app.sh copies them into the app, where notifications can use them.
     static let sounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop",
@@ -21,6 +22,25 @@ enum Pref {
     static var newSessionFolder: String { UserDefaults.standard.string(forKey: startFolder) ?? Claude.devFolder }
 }
 
+/// Like `caffeinate -i` with no time limit, while the app runs (and the setting is on): the Mac doesn't
+/// idle-sleep, so sessions keep going while you're away (Claude's own caffeinate lasts 5 minutes and only
+/// while a session is busy). The screen still sleeps; closing the lid still sleeps the Mac.
+@MainActor
+enum KeepAwake {
+    private static var activity: NSObjectProtocol?
+
+    static func apply() {
+        let on = UserDefaults.standard.object(forKey: Pref.keepAwake) as? Bool ?? true
+        if on, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled,
+                                                             reason: "Claude Desk keeps sessions running")
+        } else if !on, let current = activity {
+            ProcessInfo.processInfo.endActivity(current)
+            activity = nil
+        }
+    }
+}
+
 struct SettingsView: View {
     @AppStorage(Pref.closeTab) private var closeTab = "ask"
     @AppStorage(Pref.notify) private var notify = true
@@ -28,6 +48,7 @@ struct SettingsView: View {
     @AppStorage(Pref.sound) private var sound = "default"
     @AppStorage(Pref.notifyAsk) private var notifyAsk = true
     @AppStorage(Pref.askSound) private var askSound = "default"
+    @AppStorage(Pref.keepAwake) private var keepAwake = true
     /// Kept by macOS (System Settings ▸ General ▸ Login Items), not by the app.
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -56,6 +77,9 @@ struct SettingsView: View {
             }
             .disabled(!notifyAsk)
             .onChange(of: askSound) { NSSound(named: NSSound.Name(askSound))?.play() }
+            Toggle("Keep the Mac awake while the app is open", isOn: $keepAwake)
+                .onChange(of: keepAwake) { KeepAwake.apply() }
+                .help("No idle sleep, so sessions keep running while you're away. The screen still sleeps; closing the lid still sleeps the Mac.")
             Toggle("Open at login", isOn: $openAtLogin)
                 .disabled(!Notify.available)   // only the installed app, not a bare build
                 .onChange(of: openAtLogin) {
