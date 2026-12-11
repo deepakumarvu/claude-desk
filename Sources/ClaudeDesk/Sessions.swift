@@ -165,9 +165,10 @@ enum Claude {
 
     static var daemonLog: URL { home.appendingPathComponent(".claude/daemon.log") }
 
-    static func startBackground(resuming sessionId: String?, fork: Bool = false, in directory: String) -> String? {
+    static func startBackground(resuming sessionId: String?, fork: Bool = false, prompt: String? = nil, in directory: String) -> String? {
         var flags = sessionId.map { " --resume \($0)" } ?? ""
         if fork { flags += " --fork-session" }
+        if let prompt { flags += " '" + prompt.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let output = shell("claude --bg\(flags)", in: directory)
         guard let range = output.range(of: #"backgrounded · (\w+)"#, options: .regularExpression) else {
             NSLog("claude --bg failed: %@", output)

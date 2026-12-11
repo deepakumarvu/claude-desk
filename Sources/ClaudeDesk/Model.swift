@@ -430,11 +430,62 @@ final class DeskModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.open(sessionId: sessionId, tries: tries - 1) }
     }
 
-    /// The session id in claudedesk://open/<id> (a full id: a short one could match two sessions).
-    nonisolated static func sessionId(inLink link: String) -> String? {
-        guard let url = URL(string: link), url.scheme == "claudedesk", url.host == "open" else { return nil }
-        let id = url.lastPathComponent.lowercased()
-        return UUID(uuidString: id) == nil ? nil : id
+    enum LinkAction: Equatable {
+        case open(String)                                   // session id
+        case start(prompt: String, cwd: String?, title: String?)
+    }
+
+    /// claudedesk://open/<full session id> (a short id could match two sessions), or
+    /// claudedesk://new?prompt=…[&cwd=/abs/folder][&title=…].
+    nonisolated static func linkAction(_ link: String) -> LinkAction? {
+        guard let url = URL(string: link), url.scheme == "claudedesk",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let query = { (name: String) in parts.queryItems?.first { $0.name == name }?.value }
+        switch url.host {
+        case "open":
+            let id = url.lastPathComponent.lowercased()
+            return UUID(uuidString: id) == nil ? nil : .open(id)
+        case "new":
+            guard let prompt = query("prompt")?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty else { return nil }
+            return .start(prompt: prompt, cwd: query("cwd").flatMap { $0.hasPrefix("/") ? $0 : nil }, title: query("title"))
+        default:
+            return nil
+        }
+    }
+
+    func handle(link: String) {
+        switch Self.linkAction(link) {
+        case .open(let id): open(sessionId: id, tries: 10)
+        case .start(let prompt, let cwd, let title): startFromLink(prompt: prompt, cwd: cwd, title: title)
+        case nil: break
+        }
+    }
+
+    /// Any web page can fire a link, so a new session starts only after you read its prompt and say yes.
+    private func startFromLink(prompt: String, cwd: String?, title: String?) {
+        NSApp.activate(ignoringOtherApps: true)
+        let folder = cwd ?? Pref.newSessionFolder
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue else {
+            message = "No folder \(folder)."
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Start a session from a link?"
+        alert.informativeText = "In \((folder as NSString).abbreviatingWithTildeInPath), with this prompt:"
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 460, height: 200))
+        text.string = prompt
+        text.isEditable = false
+        text.font = .systemFont(ofSize: 12)
+        let scroll = NSScrollView(frame: text.frame)
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Cancel")            // first button: Return cancels
+        alert.addButton(withTitle: "Start").keyEquivalent = ""
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        startAndAttach(resuming: nil, prompt: prompt, title: title ?? "New session", cwd: folder)
     }
 
     /// The latest rename wins, whether made here or with /rename; then Claude's own title. An untitled
@@ -890,11 +941,11 @@ final class DeskModel: ObservableObject {
         }
     }
 
-    private func startAndAttach(resuming sessionId: String?, fork: Bool = false, title: String, cwd: String,
+    private func startAndAttach(resuming sessionId: String?, fork: Bool = false, prompt: String? = nil, title: String, cwd: String,
                                 at index: Int? = nil, then: ((String) -> Void)? = nil) {
         message = fork ? "Forking…" : "Starting…"
         Task.detached {
-            let short = Claude.startBackground(resuming: sessionId, fork: fork, in: cwd)
+            let short = Claude.startBackground(resuming: sessionId, fork: fork, prompt: prompt, in: cwd)
             let live = Claude.running().first { $0.id == short }
             await MainActor.run {
                 self.message = nil

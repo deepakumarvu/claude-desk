@@ -359,13 +359,19 @@ private func info(_ file: URL) -> SessionInfo {
 }
 
 @Suite struct SessionLinkTests {
+    typealias Action = DeskModel.LinkAction
     @Test(arguments: [
-        ("claudedesk://open/1CC55286-0757-4f8b-949f-171519d7f0b3", "1cc55286-0757-4f8b-949f-171519d7f0b3"),
+        ("claudedesk://open/1CC55286-0757-4f8b-949f-171519d7f0b3", .open("1cc55286-0757-4f8b-949f-171519d7f0b3")),
         ("claudedesk://open/1cc55286", nil),                              // short ids could match two
         ("claudedesk://delete/1cc55286-0757-4f8b-949f-171519d7f0b3", nil),
         ("https://open/1cc55286-0757-4f8b-949f-171519d7f0b3", nil),
-    ] as [(String, String?)])
-    func reads(_ link: String, _ id: String?) {
-        #expect(DeskModel.sessionId(inLink: link) == id)
+        ("claudedesk://new?prompt=Check%20TPD-1%20it's%20%22odd%22&cwd=/Users/me/dev&title=TPD-1",
+         .start(prompt: "Check TPD-1 it's \"odd\"", cwd: "/Users/me/dev", title: "TPD-1")),
+        ("claudedesk://new?prompt=hi&cwd=relative/dir", .start(prompt: "hi", cwd: nil, title: nil)),   // only absolute folders
+        ("claudedesk://new?prompt=%20%20", nil),
+        ("claudedesk://new", nil),
+    ] as [(String, Action?)])
+    func reads(_ link: String, _ action: Action?) {
+        #expect(DeskModel.linkAction(link) == action)
     }
 }

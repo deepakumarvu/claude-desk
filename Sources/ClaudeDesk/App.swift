@@ -74,9 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     @objc func openLink(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
-        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
-              let id = DeskModel.sessionId(inLink: text) else { return }
-        Task { @MainActor in DeskModel.shared?.open(sessionId: id, tries: 10) }
+        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else { return }
+        Task { @MainActor in DeskModel.shared?.handle(link: text) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
