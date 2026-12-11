@@ -238,6 +238,18 @@ struct Sidebar: View {
                                         ForEach(archived) { SessionRow(session: $0, depth: 0) }
                                     }
                                 }
+                                // Started by scripts (the review agent); opening one moves it to Live.
+                                let automated = model.automatedSessions
+                                if !automated.isEmpty {
+                                    Button { model.showAutomated.toggle() } label: {
+                                        Label("Background sessions (\(automated.count))", systemImage: model.showAutomated ? "chevron.down" : "chevron.right")
+                                            .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .buttonStyle(RowButton())
+                                    if model.showAutomated {
+                                        ForEach(automated) { SessionRow(session: $0, depth: 0) }
+                                    }
+                                }
                             }
                             .padding(.bottom, 12)
                         }

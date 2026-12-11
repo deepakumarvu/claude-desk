@@ -50,6 +50,9 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
+- **Background sessions:** sessions whose id a script wrote to `~/.claude/claude-desk-background.txt` (one per
+  line; the review agent's `message.sh` does) sit folded under **Background sessions (N)** at the bottom of the
+  sidebar, not in Live or Recents, and never notify. Open one and it is an ordinary session while its tab is open.
 - **Session links:** `claudedesk://open/<session id>` (full id) brings the app forward and opens that session:
   its tab if open, else it resumes in a new tab. Pages like tickets.localhost use it for "Open in Claude Desk".
   `claudedesk://new?prompt=…&cwd=/folder&title=…` starts a new session with that prompt, after a dialog shows

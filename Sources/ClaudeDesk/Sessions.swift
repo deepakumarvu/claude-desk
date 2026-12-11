@@ -177,6 +177,16 @@ enum Claude {
         return String(output[range].split(separator: " ").last!)
     }
 
+    static let automatedList = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".claude/claude-desk-background.txt")
+
+    /// Session ids, one per line, that start scripts wrote to the background list.
+    static func automatedIds() -> Set<String> {
+        let text = (try? String(contentsOf: automatedList, encoding: .utf8)) ?? ""
+        return Set(text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .filter { UUID(uuidString: $0) != nil })
+    }
+
     /// Every session started from a terminal, newest first (skips `-p` / SDK runs like claude-mem's).
     /// Parsed results are cached per file until the file changes.
     static func allSessions() -> [SessionInfo] {

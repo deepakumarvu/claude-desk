@@ -281,6 +281,7 @@ final class DeskModel: ObservableObject {
         Task.detached {
             let sessions = Claude.allSessions()
             let running = Claude.running()
+            let automated = Claude.automatedIds()
             let details = detailsFile.map(Claude.details(of:))
             let branch = cwd.map { Claude.shell("git branch --show-current 2>/dev/null", in: $0) }
             // A new or forked session has no transcript until its first message: list it from the running list.
@@ -293,6 +294,7 @@ final class DeskModel: ObservableObject {
             }
             await MainActor.run {
                 self.refreshing = false
+                if self.automatedIds != automated { self.automatedIds = automated }
                 self.sessions = unsaved + sessions
                 self.setRunning(running)
                 let all = self.sessions
@@ -389,7 +391,7 @@ final class DeskModel: ObservableObject {
             let wasBusy = wasWorking.contains(id)
             let wroteSince = lastActivity[id].map { old in activity[id].map { $0 > old } ?? false } ?? false
             let watching = NSApp.isActive && selectedTab?.sessionId == id
-            if (wasBusy || wroteSince || isAsking(id)), !watching, !waiting.contains(id) {
+            if (wasBusy || wroteSince || isAsking(id)), !watching, !waiting.contains(id), !isAutomated(id) {
                 waiting.insert(id)
                 Notify.waiting(sessionId: id, title: sessions.first { $0.id == id }.map(title) ?? "Claude session",
                                asking: isAsking(id))
@@ -562,7 +564,7 @@ final class DeskModel: ObservableObject {
     var otherProjects: [String] { state.projects.filter { !$0.value.pinned }.keys.sorted() }
 
     func sessions(inProject name: String) -> [SessionInfo] {
-        sessions.filter { state.project(of: $0.id) == name && !state.meta($0.id).pinned && !isArchived($0) }
+        sessions.filter { state.project(of: $0.id) == name && !state.meta($0.id).pinned && !isArchived($0) && !isAutomated($0.id) }
     }
 
     // MARK: - archive
@@ -630,7 +632,7 @@ final class DeskModel: ObservableObject {
     /// Newest started first, and only that: activity doesn't reorder them, so rows stay put while sessions work.
     var liveSessions: [SessionInfo] {
         let live = liveRoots
-        return sessions.filter { live.contains(root(of: $0.id)) && !isPinned($0) }
+        return sessions.filter { live.contains(root(of: $0.id)) && !isPinned($0) && !isAutomated($0.id) }
             .sorted { ($0.started, $0.id) > ($1.started, $1.id) }
     }
 
@@ -639,7 +641,29 @@ final class DeskModel: ObservableObject {
         let live = liveRoots
         return sessions.filter {
             !live.contains(root(of: $0.id)) && state.project(of: $0.id) == nil && !isPinned($0) && !isArchived($0)
+                && !isAutomated($0.id)
         }
+    }
+
+    // MARK: - background sessions
+
+    /// Sessions a script started for its own page (review agent): listed by their start script in
+    /// ~/.claude/claude-desk-background.txt. They sit under "Background sessions" and never notify,
+    /// until you open one: then it is an ordinary session (Live, notifications) while its tab is open.
+    @Published var automatedIds: Set<String> = []
+    @Published var showAutomated = false
+
+    func isAutomated(_ id: String) -> Bool {
+        automatedIds.contains(id) && !tabs.contains { $0.sessionId == id }
+    }
+
+    /// Running ones first, then newest.
+    var automatedSessions: [SessionInfo] {
+        sessions.filter { isAutomated($0.id) }
+            .sorted { a, b in
+                let liveA = running[a.id] != nil, liveB = running[b.id] != nil
+                return liveA != liveB ? liveA : a.modified > b.modified
+            }
     }
 
     func toggleCollapsed(_ session: SessionInfo) {
