@@ -50,6 +50,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
+- **Session links:** `claudedesk://open/<session id>` (full id) brings the app forward and opens that session:
+  its tab if open, else it resumes in a new tab. Pages like tickets.localhost use it for "Open in Claude Desk".
 - **Archive:** ⋯ → **Archive** hides a session from Recents and projects; **Archive older than 30 days (N)** under
   Recents does it for every Recent with no message in 30 days (asks first). Search and ⌘P still find them (tagged
   "Archived"), **Archived (N)** at the bottom lists them, and opening one brings it back. Nothing is deleted.
