@@ -10,7 +10,12 @@ enum Notify {
         guard available else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = delegate
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // .badge: macOS hides the Dock number (sessions waiting for you) unless the app may badge.
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            center.getNotificationSettings { settings in
+                NSLog("ClaudeDesk notifications: alerts %d, badge %d", settings.alertSetting.rawValue, settings.badgeSetting.rawValue)
+            }
+        }
         center.setNotificationCategories([UNNotificationCategory(
             identifier: "update", actions: [UNNotificationAction(identifier: "restart", title: "Restart idle ones")],
             intentIdentifiers: [])])
