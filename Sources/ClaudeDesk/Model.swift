@@ -398,6 +398,7 @@ final class DeskModel: ObservableObject {
             }
         }
         lastActivity = activity
+        stopIdleBackground(activity)
         let installed = Claude.installedBinary()
         oldVersions = running.reduce(into: [:]) { result, entry in
             guard entry.value.kind == "background", let pid = entry.value.pid, let installed,
@@ -656,6 +657,26 @@ final class DeskModel: ObservableObject {
 
     func isAutomated(_ id: String) -> Bool {
         automatedIds.contains(id) && !tabs.contains { $0.sessionId == id }
+    }
+
+    /// Background sessions it already asked to stop, so a slow stop isn't asked for twice.
+    private var stoppingIdle: Set<String> = []
+
+    /// A Background session that never ended itself (a review that broke part-way, or one from before the
+    /// review learned to stop) is stopped after an hour with nothing happening. Its tab-less, so nobody is
+    /// reading it, and its conversation stays: opening it resumes it.
+    private func stopIdleBackground(_ activity: [String: Date]) {
+        for (id, live) in running where isAutomated(id) && !stoppingIdle.contains(id) {
+            guard Self.idleLongEnough(status: live.status, lastMessage: activity[id], now: Date()), let short = live.id else { continue }
+            stoppingIdle.insert(id)
+            Task.detached { Claude.shell("claude stop \(short)") }
+        }
+        stoppingIdle.formIntersection(running.keys)
+    }
+
+    nonisolated static func idleLongEnough(status: String?, lastMessage: Date?, now: Date) -> Bool {
+        guard status == "idle", let lastMessage else { return false }
+        return now.timeIntervalSince(lastMessage) >= 3600
     }
 
     /// Running ones first, then newest.

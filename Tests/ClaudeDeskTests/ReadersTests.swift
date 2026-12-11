@@ -375,3 +375,20 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskModel.linkAction(link) == action)
     }
 }
+
+@Suite struct IdleBackgroundTests {
+    static let now = Date(timeIntervalSince1970: 1_000_000)
+    @Test(arguments: [
+        ("idle", 3600.0, true),          // an hour with nothing new
+        ("idle", 3599.0, false),
+        ("busy", 7200.0, false),         // still working
+        (nil, 7200.0, false),
+    ] as [(String?, Double, Bool)])
+    func stops(_ status: String?, _ secondsAgo: Double, _ expected: Bool) {
+        #expect(DeskModel.idleLongEnough(status: status, lastMessage: Self.now.addingTimeInterval(-secondsAgo), now: Self.now) == expected)
+    }
+
+    @Test func noTranscriptYetIsLeftAlone() {
+        #expect(!DeskModel.idleLongEnough(status: "idle", lastMessage: nil, now: Self.now))
+    }
+}
