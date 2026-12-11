@@ -175,6 +175,13 @@ final class DeskModel: ObservableObject {
                 MainActor.assumeIsolated { terminal.send(data: [0x15]) }
                 return nil
             }
+            // ⌘← / ⌘→ in a terminal: start / end of the line (Ctrl+A / Ctrl+E), as Ghostty does. Arrow keys
+            // also carry the function-key and keypad flags.
+            if mods.subtracting([.function, .numericPad]) == .command, event.keyCode == 123 || event.keyCode == 124,
+               let terminal = event.window?.firstResponder as? DeskTerminalView {
+                MainActor.assumeIsolated { terminal.send(data: [event.keyCode == 123 ? 0x01 : 0x05]) }
+                return nil
+            }
             // ⌘W closes the open tab (asking keep or stop), not the window.
             if mods == .command, event.charactersIgnoringModifiers == "w",
                MainActor.assumeIsolated({ event.window === self.selectedTab?.terminal.window }),
