@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private var snapshotSignal: DispatchSourceSignal?
+    private var keepAwake: NSObjectProtocol?
 
     // Links like claudedesk://open/<session id> (from the review pages) open that session. Taken here, not
     // through SwiftUI, which would open a second window for each link.
@@ -90,6 +91,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             exit(0)
         }
         NSApp.activate(ignoringOtherApps: true)
+        // Like `caffeinate -i` with no time limit, for as long as the app runs: the Mac doesn't idle-sleep, so
+        // sessions keep going while you're away (Claude's own caffeinate lasts 5 minutes and only while busy).
+        // The screen still sleeps; closing the lid still sleeps the Mac. Ends when the app quits.
+        keepAwake = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled,
+                                                          reason: "Claude Desk keeps sessions running")
 
         // Debug hook: `kill -USR1 <pid>` writes the window to /tmp/claude-desk-snapshot.png.
         signal(SIGUSR1, SIG_IGN)

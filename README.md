@@ -50,6 +50,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
+- **Keeps the Mac awake:** while the app is open the Mac doesn't idle-sleep (like `caffeinate -i`, no time limit),
+  so sessions keep running. The screen still sleeps, and closing the lid still sleeps the Mac.
 - **Background sessions:** sessions whose id a script wrote to `~/.claude/claude-desk-background.txt` (one per
   line; the review agent's `message.sh` does) stay out of Live and Recents and never notify. Open one and it is an
   ordinary session while its tab is open.
