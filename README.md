@@ -50,6 +50,9 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
+- **File links:** clicking a path in a session opens the file, including paths relative to the session's folder
+  (`work-docs/plans/x.md`) and ones with a trailing full stop or `:line`. Text and code open in Zed; HTML, images
+  and PDFs in their usual app; apps and programs are only shown in Finder.
 - **Keeps the Mac awake:** while the app is open the Mac doesn't idle-sleep (like `caffeinate -i`, no time limit),
   so sessions keep running. The screen still sleeps, and closing the lid still sleeps the Mac. Turn it off in Settings (⌘,).
 - **Background sessions:** sessions whose id a script wrote to `~/.claude/claude-desk-background.txt` (one per

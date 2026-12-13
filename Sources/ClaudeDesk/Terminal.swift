@@ -1,6 +1,7 @@
 // One open tab: a terminal running `claude attach <id>`. The session itself lives in Claude's
 // background daemon, so closing the tab (or the app) only detaches; the session keeps running.
 import AppKit
+import UniformTypeIdentifiers
 import SwiftTerm
 import SwiftUI
 
@@ -19,7 +20,23 @@ final class DeskTerminalView: LocalProcessTerminalView {
         }
         let runnable = file.pathExtension == "app" || FileManager.default.isExecutableFile(atPath: file.path)
             && !((try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false)
-        if runnable { NSWorkspace.shared.activateFileViewerSelecting([file]) } else { NSWorkspace.shared.open(file) }
+        if runnable { return NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        // Text and code open in Zed (to read or edit); HTML, images, PDFs keep their usual app.
+        if Self.isText(file), let zed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "dev.zed.Zed") {
+            return NSWorkspace.shared.open([file], withApplicationAt: zed, configuration: NSWorkspace.OpenConfiguration())
+        }
+        NSWorkspace.shared.open(file)
+    }
+
+    /// Code files macOS doesn't know as text (no app on this Mac declares them).
+    static let codeExtensions: Set<String> = ["go", "rs", "ts", "tsx", "jsx", "toml", "proto", "sql", "tf", "hcl",
+                                              "kt", "gradle", "env", "lock", "mod", "sum", "tpl", "jsonl", "ini", "cfg"]
+
+    nonisolated static func isText(_ file: URL) -> Bool {
+        let ext = file.pathExtension.lowercased()
+        if codeExtensions.contains(ext) { return true }
+        guard let type = UTType(filenameExtension: ext) else { return false }
+        return type.conforms(to: .text) && !type.conforms(to: .html)
     }
 
     /// The folder the terminal's session works in: links Claude writes are often relative to it.

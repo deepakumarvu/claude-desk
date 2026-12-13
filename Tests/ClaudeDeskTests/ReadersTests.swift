@@ -421,3 +421,11 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.firstLineOfLastReply([["type": "user", "message": ["content": "hi"]]]) == nil)
     }
 }
+
+@Suite struct TextFileTests {
+    @Test(arguments: [("plan.md", true), ("main.go", true), ("app.py", true), ("data.json", true), ("x.yaml", true), ("App.tsx", true), ("x.proto", true), ("go.mod", true),
+                      ("page.html", false), ("shot.png", false), ("doc.pdf", false), ("Makefile", false)])
+    func opensInZed(_ name: String, _ text: Bool) {
+        #expect(DeskTerminalView.isText(URL(fileURLWithPath: "/tmp/" + name)) == text)
+    }
+}
