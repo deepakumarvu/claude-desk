@@ -356,6 +356,17 @@ private func info(_ file: URL) -> SessionInfo {
     func leavesAlone(_ link: String) {
         #expect(DeskTerminalView.localFile(link, exists: files.contains) == nil)
     }
+
+    // Claude writes paths relative to the session's folder; they arrive with or without a leading "/".
+    @Test(arguments: [
+        ("/work-docs/plans/a.md", "/Users/me/dev/work-docs/plans/a.md"),
+        ("work-docs/plans/a.md.", "/Users/me/dev/work-docs/plans/a.md"),
+        ("/Users/me/a.swift", "/Users/me/a.swift"),                          // a real absolute path still wins
+    ])
+    func insideTheSessionFolder(_ link: String, _ path: String) {
+        let files = self.files.union(["/Users/me/dev/work-docs/plans/a.md"])
+        #expect(DeskTerminalView.localFile(link, folder: "/Users/me/dev", exists: files.contains)?.path == path)
+    }
 }
 
 @Suite struct SessionLinkTests {

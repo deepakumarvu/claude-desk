@@ -14,7 +14,7 @@ final class DeskTerminalView: LocalProcessTerminalView {
     // A clicked path to a file (e.g. "/Users/me/Downloads/report.html." at the end of a sentence) opens it;
     // SwiftTerm's own check only takes URLs with a scheme. Apps and programs are shown in Finder, not run.
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-        guard let file = Self.localFile(request.link, exists: { FileManager.default.fileExists(atPath: $0) }) else {
+        guard let file = Self.localFile(request.link, folder: folder, exists: { FileManager.default.fileExists(atPath: $0) }) else {
             return super.requestOpenLink(source: source, request: request)
         }
         let runnable = file.pathExtension == "app" || FileManager.default.isExecutableFile(atPath: file.path)
@@ -22,19 +22,26 @@ final class DeskTerminalView: LocalProcessTerminalView {
         if runnable { NSWorkspace.shared.activateFileViewerSelecting([file]) } else { NSWorkspace.shared.open(file) }
     }
 
-    /// The existing file a link names: an absolute or ~ path (or file:// URL), with trailing sentence
+    /// The folder the terminal's session works in: links Claude writes are often relative to it.
+    var folder: String?
+
+    /// The existing file a link names: an absolute or ~ path (or file:// URL), or a path inside `folder`
+    /// (Claude's "work-docs/plans/x.md" reaches us as "/work-docs/plans/x.md"), with trailing sentence
     /// punctuation and a :line or :line:column suffix dropped when the path only exists without them.
-    nonisolated static func localFile(_ link: String, exists: (String) -> Bool) -> URL? {
+    nonisolated static func localFile(_ link: String, folder: String? = nil, exists: (String) -> Bool) -> URL? {
         var path = link.hasPrefix("file://") ? (URL(string: link)?.path ?? "") : link
         if path.hasPrefix("~/") { path = NSHomeDirectory() + path.dropFirst() }
-        guard path.hasPrefix("/") else { return nil }
-        var tries = [path]
+        guard !path.isEmpty, !path.contains("://") else { return nil }
         let trimmed = String(path.reversed().drop { ".,;:!?)]}'\"`".contains($0) }.reversed())
-        tries.append(trimmed)
+        var forms = [path, trimmed]
         if let range = trimmed.range(of: #"(:\d+){1,2}$"#, options: .regularExpression) {
-            tries.append(String(trimmed[..<range.lowerBound]))
+            forms.append(String(trimmed[..<range.lowerBound]))
         }
-        return tries.first(where: exists).map { URL(fileURLWithPath: $0) }
+        var tries = forms.filter { $0.hasPrefix("/") }
+        if let folder {
+            tries += forms.map { folder + "/" + ($0.hasPrefix("/") ? String($0.dropFirst()) : $0) }
+        }
+        return tries.first(where: exists).map { URL(fileURLWithPath: $0).standardizedFileURL }
     }
 
     // Dropping files or folders pastes their paths at the cursor, spaces and quotes escaped, as Ghostty does.
@@ -175,6 +182,7 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
         self.title = title
         self.cwd = cwd
         terminal = DeskTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        terminal.folder = cwd
         super.init()
         terminal.processDelegate = self
         Self.style(terminal)
@@ -200,6 +208,7 @@ final class SessionTab: NSObject, ObservableObject, Identifiable, LocalProcessTe
     func toggleShell() {
         if shell == nil {
             let view = DeskTerminalView(frame: NSRect(x: 0, y: 0, width: 500, height: 600))
+            view.folder = cwd
             Self.style(view)
             let watcher = ShellWatcher { [weak self] in self?.shell = nil; self?.showShell = false }
             view.processDelegate = watcher
