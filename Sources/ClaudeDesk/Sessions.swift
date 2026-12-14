@@ -77,6 +77,23 @@ enum Claude {
         return cwd[range.upperBound...].split(separator: "/").first.map(String.init)
     }
 
+    /// The session's context use as Claude reports it: the status line script writes
+    /// `context_window.used_percentage` to ~/.claude/context-percent/<session id>.
+    static func savedContextPercent(_ sessionId: String) -> Int? {
+        let file = home.appendingPathComponent(".claude/context-percent/\(sessionId)")
+        return (try? String(contentsOf: file, encoding: .utf8))
+            .flatMap { Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }.map { Int($0.rounded()) }
+    }
+
+    /// The folder's name when a session works outside the folder its tab started in
+    /// ("~/dev" → "~/dev/helm-charts" gives "helm-charts"; a deeper folder gives its top folder under the start).
+    nonisolated static func movedFolder(_ cwd: String, from start: String) -> String? {
+        let a = (cwd as NSString).standardizingPath, b = (start as NSString).standardizingPath
+        guard a != b else { return nil }
+        if a.hasPrefix(b + "/") { return a.dropFirst(b.count + 1).split(separator: "/").first.map(String.init) }
+        return (a as NSString).lastPathComponent
+    }
+
     static func lastReply(_ file: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }

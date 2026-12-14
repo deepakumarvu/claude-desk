@@ -14,6 +14,8 @@ final class DeskModel: ObservableObject {
     /// Per open tab: how full the context is (percent) and the worktree the session works in, if any.
     @Published var contextPercent: [String: Int] = [:]
     @Published var worktrees: [String: String] = [:]
+    /// Per open tab: the folder the session moved to, when it's not the one the tab started in.
+    @Published var movedTo: [String: String] = [:]
     @Published var message: String?
     /// The ⌘P box was opened with ⌘D: the session picked opens beside the current one.
     @Published var quickOpenBeside = false
@@ -288,7 +290,7 @@ final class DeskModel: ObservableObject {
         let detailsFile = selectedTab.flatMap { tab in sessions.first { $0.id == tab.sessionId }?.file }
         let cwd = selectedTab?.cwd
         let forTab = selectedTabId
-        let openIds = Set(tabs.map(\.sessionId))
+        let tabFolders = Dictionary(tabs.map { ($0.sessionId, $0.cwd) }, uniquingKeysWith: { a, _ in a })
         Task.detached {
             let sessions = Claude.allSessions()
             let running = Claude.running()
@@ -299,15 +301,23 @@ final class DeskModel: ObservableObject {
             }, uniquingKeysWith: { a, _ in a })
             let details = detailsFile.map(Claude.details(of:))
             // Every open tab's transcript (read once, then only what was added).
-            var percents: [String: Int] = [:], trees: [String: String] = [:]
-            for s in sessions where openIds.contains(s.id) {
+            var percents: [String: Int] = [:], trees: [String: String] = [:], moved: [String: String] = [:]
+            for s in sessions {
+                guard let tabFolder = tabFolders[s.id] else { continue }
                 let d = Claude.details(of: s.file)
-                if let used = d.contextTokens, let model = d.model {
+                // Claude's own figure (the status line saves it; its limit can be under the model's full
+                // window), else worked out from the tokens.
+                if let saved = Claude.savedContextPercent(s.id) {
+                    percents[s.id] = saved
+                } else if let used = d.contextTokens, let model = d.model {
                     percents[s.id] = Int((min(Double(used) / Double(ModelName.window(model)), 1) * 100).rounded())
                 }
-                if let tree = d.cwd.flatMap(Claude.worktreeName) { trees[s.id] = tree }
+                if let cwd = d.cwd {
+                    if let tree = Claude.worktreeName(cwd) { trees[s.id] = tree }
+                    else if let folder = Claude.movedFolder(cwd, from: tabFolder) { moved[s.id] = folder }
+                }
             }
-            let tabPercents = percents, tabTrees = trees
+            let tabPercents = percents, tabTrees = trees, tabMoved = moved
             let branch = cwd.map { Claude.shell("git branch --show-current 2>/dev/null", in: $0) }
             // A new or forked session has no transcript until its first message: list it from the running list.
             let listed = Set(sessions.map(\.id))
@@ -323,6 +333,7 @@ final class DeskModel: ObservableObject {
                 if self.lastReplies != replies { self.lastReplies = replies }
                 if self.contextPercent != tabPercents { self.contextPercent = tabPercents }
                 if self.worktrees != tabTrees { self.worktrees = tabTrees }
+                if self.movedTo != tabMoved { self.movedTo = tabMoved }
                 self.sessions = unsaved + sessions
                 self.setRunning(running)
                 let all = self.sessions
@@ -441,6 +452,20 @@ final class DeskModel: ObservableObject {
         }
         if installed != nil { lastInstalled = installed }
         waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
+    }
+
+    /// ⌘J: the next session waiting for you (open tabs in tab order first). Opening it clears its mark,
+    /// so pressing again goes on to the one after.
+    func goToNextWaiting() {
+        guard let id = Self.nextWaiting(tabOrder: tabs.map(\.sessionId), waiting: waiting) else {
+            message = "No session is waiting for you."
+            return
+        }
+        open(sessionId: id)
+    }
+
+    nonisolated static func nextWaiting(tabOrder: [String], waiting: Set<String>) -> String? {
+        tabOrder.first(where: waiting.contains) ?? waiting.sorted().first
     }
 
     /// Looking at a session clears its "waiting" mark.

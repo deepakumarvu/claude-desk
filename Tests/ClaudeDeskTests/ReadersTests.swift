@@ -446,3 +446,21 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.worktreeName(cwd) == name)
     }
 }
+
+@Suite struct NextWaitingTests {
+    @Test func openTabsComeFirstInTabOrder() {
+        #expect(DeskModel.nextWaiting(tabOrder: ["a", "b", "c"], waiting: ["c", "b", "z"]) == "b")
+    }
+    @Test func noTabWaitingFallsBackToAnyWaiting() {
+        #expect(DeskModel.nextWaiting(tabOrder: ["a"], waiting: ["z"]) == "z")
+        #expect(DeskModel.nextWaiting(tabOrder: ["a"], waiting: []) == nil)
+    }
+}
+
+@Suite struct MovedFolderTests {
+    @Test(arguments: [("/d/dev/helm-charts", "/d/dev", "helm-charts"), ("/d/dev/repo/sub/x", "/d/dev", "repo"),
+                      ("/d/dev", "/d/dev", nil), ("/d/dev/", "/d/dev", nil), ("/other/place", "/d/dev", "place")] as [(String, String, String?)])
+    func folderName(_ cwd: String, _ start: String, _ name: String?) {
+        #expect(Claude.movedFolder(cwd, from: start) == name)
+    }
+}

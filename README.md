@@ -41,14 +41,17 @@ projects, fork trees, and sessions that keep running when you close the tab or t
     sidebar's own rows (pins, Live, open projects, Recents).
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
   - Each tab shows the session's state: working, finished and waiting for you, or idle.
-  - Each tab shows how full its context is (`31%`), orange past 60%, red past 80%.
+  - Each tab shows how full its context is (`31%`), orange past 60%, red past 80%. It's Claude's own figure when
+    the status line saves it to `~/.claude/context-percent/<session id>` (add to your status line script:
+    `printf '%s' "$used" > ~/.claude/context-percent/"$session_id"`), else worked out from the tokens.
+  - A grey folder tag (`devops`) shows when the session works outside the folder its tab started in.
   - An orange `worktree` tag means the session is working inside a worktree (`<repo>/.claude/worktrees/…`), where it
     can't reach other repos; hover for the worktree's name. Ask it to run ExitWorktree.
   - Drag a tab sideways to reorder; the order is kept across launches.
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button, and says
     why when Claude's log tells: stopped to free memory, stopped after a long idle, or stopped with `claude stop`.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
-  notification can be sent.
+  notification can be sent. ⌘J goes to the next session waiting for you.
 - **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
@@ -128,6 +131,7 @@ with a lasting certificate it asks once instead of after every build.
 |---|---|
 | ⌘N | New session |
 | ⌘P | Go to a session by name |
+| ⌘J | Next session waiting for you |
 | ⌘← / ⌘→ | Start / end of the line being typed (Ctrl+A / Ctrl+E), as in Ghostty |
 | ⌘W | Close the open tab: 1 keeps the session running, 2 stops it, 3 reloads the tab (redraws it, e.g. a missing input box), Escape cancels. Reload is also on a tab's right-click menu |
 | ⌘D | Split: pick a session (⌘P box) to show beside this one; again to close the split |

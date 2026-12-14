@@ -34,7 +34,7 @@ final class DeskTerminalView: LocalProcessTerminalView {
     }
 
     /// Code files macOS doesn't know as text (no app on this Mac declares them).
-    static let codeExtensions: Set<String> = ["go", "rs", "ts", "tsx", "jsx", "toml", "proto", "sql", "tf", "hcl",
+    nonisolated static let codeExtensions: Set<String> = ["go", "rs", "ts", "tsx", "jsx", "toml", "proto", "sql", "tf", "hcl",
                                               "kt", "gradle", "env", "lock", "mod", "sum", "tpl", "jsonl", "ini", "cfg"]
 
     nonisolated static func isText(_ file: URL) -> Bool {

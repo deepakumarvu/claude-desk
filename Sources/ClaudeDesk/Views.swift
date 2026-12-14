@@ -845,6 +845,13 @@ struct TabItem: View {
                     .background(RoundedRectangle(cornerRadius: 3).fill(Color.orange.opacity(0.18)))
                     .help("Working in worktree \(tree), so it can't reach other repos. Ask it to run ExitWorktree.")
             }
+            if let folder = model.movedTo[tab.sessionId] {
+                Text(folder.count > 22 ? folder.prefix(21) + "…" : folder).font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(UI.dim)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(UI.dim.opacity(0.18)))
+                    .help("Working in \(folder) now, not the folder the tab started in")
+            }
             if let percent = model.contextPercent[tab.sessionId] {
                 let color = percent > 80 ? Color.red : percent > 60 ? .orange : UI.dim
                 Text("\(percent)%").font(.system(size: 10, weight: .medium).monospacedDigit())
