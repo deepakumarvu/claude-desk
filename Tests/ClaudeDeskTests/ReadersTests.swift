@@ -429,3 +429,20 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskTerminalView.isText(URL(fileURLWithPath: "/tmp/" + name)) == text)
     }
 }
+
+@Suite struct LineJumpTests {
+    @Test(arguments: [("/x/main.go:42", ":42"), ("main.go:42:7", ":42:7"), ("main.go:42.", ":42"), ("(main.go:9)", ":9"),
+                      ("main.go", nil), ("/x/plan.md", nil)] as [(String, String?)])
+    func lineFromLink(_ link: String, _ line: String?) {
+        #expect(DeskTerminalView.lineSuffix(link) == line)
+    }
+}
+
+@Suite struct WorktreeNameTests {
+    @Test(arguments: [("/d/dev/ai-agent-controller/.claude/worktrees/TPD-10523-runner-steps", "TPD-10523-runner-steps"),
+                      ("/d/dev/repo/.claude/worktrees/x/sub/dir", "x"),
+                      ("/d/dev", nil), ("/d/dev/repo/.claude", nil)] as [(String, String?)])
+    func nameFromFolder(_ cwd: String, _ name: String?) {
+        #expect(Claude.worktreeName(cwd) == name)
+    }
+}

@@ -21,6 +21,7 @@ struct SessionDetails {
     var cost: Double = 0             // API-price estimate, subagents included
     var unpricedModels = false       // some tokens came from a model without a known price
     var workingSeconds: Double = 0   // time with messages coming, gaps over 5 min left out
+    var cwd: String?                 // the folder of the latest message (moves when the session enters a worktree)
 }
 
 /// A page the session published to claude.ai (claude-artifacts tool).
@@ -70,6 +71,12 @@ enum Claude {
     /// The first line of Claude's last written reply (read from the transcript's end), markdown marks dropped.
     /// Reads the last 256 KB first; when that holds only tool calls (a session resumed for a quick step),
     /// the whole file.
+    /// "<repo>/.claude/worktrees/TPD-1-x/sub" → "TPD-1-x"; nil when the folder is not in a worktree.
+    nonisolated static func worktreeName(_ cwd: String) -> String? {
+        guard let range = cwd.range(of: "/.claude/worktrees/") else { return nil }
+        return cwd[range.upperBound...].split(separator: "/").first.map(String.init)
+    }
+
     static func lastReply(_ file: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? handle.close() }
@@ -279,6 +286,7 @@ enum Claude {
                     }
                     if lastTime.map({ time > $0 }) ?? true { lastTime = time }
                 }
+                if let cwd = record["cwd"] as? String { details.cwd = cwd }
                 guard let message = record["message"] as? [String: Any] else { return }
                 if record["type"] as? String == "assistant", let model = message["model"] as? String,
                    model != "<synthetic>", let usage = message["usage"] as? [String: Any] {

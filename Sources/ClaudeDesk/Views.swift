@@ -839,6 +839,15 @@ struct TabItem: View {
         HStack(spacing: 8) {
             TabStatus(sessionId: tab.sessionId)
             Text(tab.title.count > 28 ? tab.title.prefix(27) + "…" : tab.title).lineLimit(1)
+            if let tree = model.worktrees[tab.sessionId] {
+                Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(.orange)
+                    .help("Working in worktree \(tree), so it can't reach other repos. Ask it to run ExitWorktree.")
+            }
+            if let percent = model.contextPercent[tab.sessionId] {
+                Text("\(percent)%").font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(percent > 80 ? .red : percent > 60 ? .orange : UI.dim)
+                    .help("Context used: \(percent)%")
+            }
             CloseButton { model.closeAsking(tab) }
         }
         .padding(.horizontal, 12)

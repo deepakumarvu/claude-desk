@@ -11,6 +11,9 @@ final class DeskModel: ObservableObject {
     @Published var selectedTabId: UUID? { didSet { saveWorkspace() } }
     @Published var details: SessionDetails?
     @Published var branch: String?
+    /// Per open tab: how full the context is (percent) and the worktree the session works in, if any.
+    @Published var contextPercent: [String: Int] = [:]
+    @Published var worktrees: [String: String] = [:]
     @Published var message: String?
     /// The ⌘P box was opened with ⌘D: the session picked opens beside the current one.
     @Published var quickOpenBeside = false
@@ -285,6 +288,7 @@ final class DeskModel: ObservableObject {
         let detailsFile = selectedTab.flatMap { tab in sessions.first { $0.id == tab.sessionId }?.file }
         let cwd = selectedTab?.cwd
         let forTab = selectedTabId
+        let openIds = Set(tabs.map(\.sessionId))
         Task.detached {
             let sessions = Claude.allSessions()
             let running = Claude.running()
@@ -294,6 +298,16 @@ final class DeskModel: ObservableObject {
                 Claude.lastReply(s.file).map { (s.id, $0) }
             }, uniquingKeysWith: { a, _ in a })
             let details = detailsFile.map(Claude.details(of:))
+            // Every open tab's transcript (read once, then only what was added).
+            var percents: [String: Int] = [:], trees: [String: String] = [:]
+            for s in sessions where openIds.contains(s.id) {
+                let d = Claude.details(of: s.file)
+                if let used = d.contextTokens, let model = d.model {
+                    percents[s.id] = Int((min(Double(used) / Double(ModelName.window(model)), 1) * 100).rounded())
+                }
+                if let tree = d.cwd.flatMap(Claude.worktreeName) { trees[s.id] = tree }
+            }
+            let tabPercents = percents, tabTrees = trees
             let branch = cwd.map { Claude.shell("git branch --show-current 2>/dev/null", in: $0) }
             // A new or forked session has no transcript until its first message: list it from the running list.
             let listed = Set(sessions.map(\.id))
@@ -307,6 +321,8 @@ final class DeskModel: ObservableObject {
                 self.refreshing = false
                 if self.automatedIds != automated { self.automatedIds = automated }
                 if self.lastReplies != replies { self.lastReplies = replies }
+                if self.contextPercent != tabPercents { self.contextPercent = tabPercents }
+                if self.worktrees != tabTrees { self.worktrees = tabTrees }
                 self.sessions = unsaved + sessions
                 self.setRunning(running)
                 let all = self.sessions

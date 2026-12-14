@@ -23,6 +23,11 @@ final class DeskTerminalView: LocalProcessTerminalView {
         if runnable { return NSWorkspace.shared.activateFileViewerSelecting([file]) }
         // Text and code open in Zed (to read or edit); HTML, images, PDFs keep their usual app.
         if Self.isText(file), let zed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "dev.zed.Zed") {
+            // A ":42" or ":42:7" in the link opens the file at that line, through Zed's own command-line tool.
+            if let line = Self.lineSuffix(request.link) {
+                let cli = zed.appendingPathComponent("Contents/MacOS/cli")
+                if (try? Process.run(cli, arguments: [file.path + line])) != nil { return }
+            }
             return NSWorkspace.shared.open([file], withApplicationAt: zed, configuration: NSWorkspace.OpenConfiguration())
         }
         NSWorkspace.shared.open(file)
@@ -59,6 +64,12 @@ final class DeskTerminalView: LocalProcessTerminalView {
             tries += forms.map { folder + "/" + ($0.hasPrefix("/") ? String($0.dropFirst()) : $0) }
         }
         return tries.first(where: exists).map { URL(fileURLWithPath: $0).standardizedFileURL }
+    }
+
+    /// The ":42" or ":42:7" at the end of a link (trailing sentence punctuation ignored), if any.
+    nonisolated static func lineSuffix(_ link: String) -> String? {
+        let trimmed = String(link.reversed().drop { ".,;!?)]}'\"`".contains($0) }.reversed())
+        return trimmed.range(of: #"(:\d+){1,2}$"#, options: .regularExpression).map { String(trimmed[$0]) }
     }
 
     // Dropping files or folders pastes their paths at the cursor, spaces and quotes escaped, as Ghostty does.

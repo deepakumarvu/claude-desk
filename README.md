@@ -41,6 +41,9 @@ projects, fork trees, and sessions that keep running when you close the tab or t
     sidebar's own rows (pins, Live, open projects, Recents).
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
   - Each tab shows the session's state: working, finished and waiting for you, or idle.
+  - Each tab shows how full its context is (`31%`), orange past 60%, red past 80%.
+  - An orange branch mark means the session is working inside a worktree (`<repo>/.claude/worktrees/…`), where it
+    can't reach other repos; hover for the worktree's name. Ask it to run ExitWorktree.
   - Drag a tab sideways to reorder; the order is kept across launches.
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button, and says
     why when Claude's log tells: stopped to free memory, stopped after a long idle, or stopped with `claude stop`.
@@ -51,7 +54,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.
 - **File links:** clicking a path in a session opens the file, including paths relative to the session's folder
-  (`work-docs/plans/x.md`) and ones with a trailing full stop or `:line`. Text and code open in Zed; HTML, images
+  (`work-docs/plans/x.md`) and ones with a trailing full stop or `:line`. Text and code open in Zed, at the line when the link has one
+  (`main.go:42`); HTML, images
   and PDFs in their usual app; apps and programs are only shown in Finder.
 - **Keeps the Mac awake:** while the app is open the Mac doesn't idle-sleep (like `caffeinate -i`, no time limit),
   so sessions keep running. The screen still sleeps, and closing the lid still sleeps the Mac. Turn it off in Settings (⌘,).
