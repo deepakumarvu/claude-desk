@@ -844,8 +844,11 @@ struct TabItem: View {
                     .help("Working in worktree \(tree), so it can't reach other repos. Ask it to run ExitWorktree.")
             }
             if let percent = model.contextPercent[tab.sessionId] {
-                Text("\(percent)%").font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(percent > 80 ? .red : percent > 60 ? .orange : UI.dim)
+                let color = percent > 80 ? Color.red : percent > 60 ? .orange : UI.dim
+                Text("\(percent)%").font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(color.opacity(0.18)))
                     .help("Context used: \(percent)%")
             }
             CloseButton { model.closeAsking(tab) }
