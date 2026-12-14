@@ -840,7 +840,9 @@ struct TabItem: View {
             TabStatus(sessionId: tab.sessionId)
             Text(tab.title.count > 28 ? tab.title.prefix(27) + "…" : tab.title).lineLimit(1)
             if let tree = model.worktrees[tab.sessionId] {
-                Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(.orange)
+                Text("worktree").font(.system(size: 10, weight: .medium)).foregroundStyle(.orange)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.orange.opacity(0.18)))
                     .help("Working in worktree \(tree), so it can't reach other repos. Ask it to run ExitWorktree.")
             }
             if let percent = model.contextPercent[tab.sessionId] {

@@ -42,7 +42,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
   - Each tab shows the session's state: working, finished and waiting for you, or idle.
   - Each tab shows how full its context is (`31%`), orange past 60%, red past 80%.
-  - An orange branch mark means the session is working inside a worktree (`<repo>/.claude/worktrees/…`), where it
+  - An orange `worktree` tag means the session is working inside a worktree (`<repo>/.claude/worktrees/…`), where it
     can't reach other repos; hover for the worktree's name. Ask it to run ExitWorktree.
   - Drag a tab sideways to reorder; the order is kept across launches.
   - A tab whose session stopped elsewhere (restart, `claude stop`) stays open with a **Resume** button, and says
