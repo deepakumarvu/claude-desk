@@ -996,11 +996,28 @@ final class DeskModel: ObservableObject {
 
     /// A tab whose session ended: start the session again in the background and attach a fresh tab.
     func resume(_ tab: SessionTab) {
-        let index = tabs.firstIndex { $0.id == tab.id }
-        tabs.removeAll { $0.id == tab.id }
-        let session = sessions.first { $0.id == tab.sessionId }
-        // The new tab goes back where the old one was.
-        startAndAttach(resuming: tab.sessionId, title: session.map(title) ?? tab.title, cwd: tab.cwd, at: index)
+        let id = tab.sessionId
+        Task.detached {
+            // Asked fresh: after `claude respawn` the session runs again while the tab still shows it ended.
+            let live = Self.liveBackgroundId(of: id, in: Claude.running())
+            await MainActor.run {
+                let index = self.tabs.firstIndex { $0.id == tab.id }
+                self.tabs.removeAll { $0.id == tab.id }
+                let title = self.sessions.first { $0.id == id }.map(self.title) ?? tab.title
+                // The new tab goes back where the old one was. A session that's still running gets the tab
+                // attached to it: resuming it would make Claude continue it in a copy with a new id.
+                if let short = live {
+                    self.addTab(sessionId: id, shortId: short, title: title, cwd: tab.cwd, at: index)
+                } else {
+                    self.startAndAttach(resuming: id, title: title, cwd: tab.cwd, at: index)
+                }
+            }
+        }
+    }
+
+    /// The short id of the session's running background copy, if Claude still runs it.
+    nonisolated static func liveBackgroundId(of sessionId: String, in running: [RunningSession]) -> String? {
+        running.first { $0.sessionId == sessionId && $0.kind == "background" && $0.state != "stopped" }?.id
     }
 
     /// Removes a session for good: stops it, drops it from Claude's session list, deletes its saved

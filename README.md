@@ -53,6 +53,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent. ⌘J goes to the next session waiting for you.
 - **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
+  Resume on a tab whose session is still running (for example after `claude respawn`) attaches to it instead.
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).
 - **Tabs:** keep their width; when they don't fit, the row scrolls sideways (trackpad swipe or Shift+wheel)
   and follows the current tab.

@@ -464,3 +464,17 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.movedFolder(cwd, from: start) == name)
     }
 }
+
+@Suite struct ResumeTests {
+    private func run(_ sessionId: String, _ short: String, kind: String = "background", state: String? = "working") -> RunningSession {
+        RunningSession(id: short, sessionId: sessionId, kind: kind, pid: 1, cwd: nil, startedAt: nil, name: nil, status: nil, state: state)
+    }
+    @Test func stillRunningAfterRespawnAttachesInsteadOfCopying() {
+        #expect(DeskModel.liveBackgroundId(of: "s1", in: [run("s0", "aaa"), run("s1", "bbb")]) == "bbb")
+    }
+    @Test func stoppedOrInteractiveOrMissingResumes() {
+        #expect(DeskModel.liveBackgroundId(of: "s1", in: [run("s1", "bbb", state: "stopped")]) == nil)
+        #expect(DeskModel.liveBackgroundId(of: "s1", in: [run("s1", "bbb", kind: "interactive")]) == nil)
+        #expect(DeskModel.liveBackgroundId(of: "s1", in: []) == nil)
+    }
+}
