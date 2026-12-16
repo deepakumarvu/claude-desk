@@ -180,11 +180,19 @@ enum Claude {
     /// The version a running session is stuck on when a newer one is installed, else nil.
     /// Only versioned installs (…/versions/<v>) are compared, so other setups never get a false mark.
     nonisolated static func oldVersion(running: String, installed: String) -> String? {
-        let a = URL(fileURLWithPath: running), b = URL(fileURLWithPath: installed)
-        guard a.deletingLastPathComponent().lastPathComponent == "versions",
-              b.deletingLastPathComponent().lastPathComponent == "versions",
-              a.lastPathComponent != b.lastPathComponent else { return nil }
-        return a.lastPathComponent
+        guard let a = version(of: running), let b = version(of: installed), a != b else { return nil }
+        return a
+    }
+
+    /// "…/versions/2.1.346" → "2.1.346"; since 2.1.347 a version is an app bundle:
+    /// "…/versions/bundles/2.1.348@bfb4dc495c2b.6dbed320/claude.app/Contents/MacOS/claude" → "2.1.348".
+    nonisolated static func version(of binary: String) -> String? {
+        let parts = binary.split(separator: "/").map(String.init)
+        guard let i = parts.lastIndex(of: "versions"), i + 1 < parts.count else { return nil }
+        if parts[i + 1] == "bundles" {
+            return i + 2 < parts.count ? parts[i + 2].split(separator: "@").first.map(String.init) : nil
+        }
+        return i + 2 == parts.count ? parts[i + 1] : nil
     }
 
     /// Why a background session last stopped, from `~/.claude/daemon.log`:

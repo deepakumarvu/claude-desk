@@ -280,6 +280,17 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.oldVersion(running: v + "2.1.339", installed: v + "2.1.340") == "2.1.339")
     }
 
+    // Since 2.1.347 each version is an app bundle under versions/bundles (the mark was missing for them).
+    @Test func bundledVersionsAreCompared() {
+        let b = v + "bundles/"
+        #expect(Claude.oldVersion(running: b + "2.1.347@868551ef31b5.f7ee5573/claude.app/Contents/MacOS/claude",
+                                  installed: b + "2.1.348@bfb4dc495c2b.6dbed320/claude.app/Contents/MacOS/claude") == "2.1.347")
+        #expect(Claude.oldVersion(running: v + "2.1.346",
+                                  installed: b + "2.1.348@bfb4dc495c2b.6dbed320/claude.app/Contents/MacOS/claude") == "2.1.346")
+        #expect(Claude.oldVersion(running: b + "2.1.348@x/claude.app/Contents/MacOS/claude",
+                                  installed: b + "2.1.348@y/claude.app/Contents/MacOS/claude") == nil)
+    }
+
     @Test(arguments: [
         ("/Users/me/.local/share/claude/versions/2.1.340", "/Users/me/.local/share/claude/versions/2.1.340"),  // up to date
         ("/opt/homebrew/Cellar/claude/2.1.339/bin/claude", "/Users/me/.local/share/claude/versions/2.1.340"), // not a versioned install
