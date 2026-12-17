@@ -45,7 +45,6 @@ projects, fork trees, and sessions that keep running when you close the tab or t
     the status line saves it to `~/.claude/context-percent/<session id>` (add to your status line script:
     `printf '%s' "$used" > ~/.claude/context-percent/"$session_id"`), else worked out from the tokens.
   - A grey folder tag (`devops`) shows when the session works outside the folder its tab started in.
-  - An orange `stuck?` tag shows when a session is working but its history hasn't grown for 10 minutes.
   - A tab whose session comes back by itself (`claude respawn`, the daemon restarting it) reconnects within
     10 seconds, without a Resume button.
   - An orange `worktree` tag means the session is working inside a worktree (`<repo>/.claude/worktrees/…`), where it

@@ -841,12 +841,6 @@ struct TabItem: View {
         HStack(spacing: 8) {
             TabStatus(sessionId: tab.sessionId)
             Text(tab.title.count > 28 ? tab.title.prefix(27) + "…" : tab.title).lineLimit(1)
-            if model.looksStuck(tab.sessionId) {
-                Text("stuck?").font(.system(size: 10, weight: .medium)).foregroundStyle(.orange)
-                    .padding(.horizontal, 4).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.orange.opacity(0.18)))
-                    .help("Working, but nothing new in its history for 10 minutes: a long command, or stuck (a dialog nobody sees, a tool that never returns). Have a look.")
-            }
             if let tree = model.worktrees[tab.sessionId] {
                 Text("worktree").font(.system(size: 10, weight: .medium)).foregroundStyle(.orange)
                     .padding(.horizontal, 4).padding(.vertical, 1)

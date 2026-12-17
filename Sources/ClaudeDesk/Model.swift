@@ -1001,12 +1001,6 @@ final class DeskModel: ObservableObject {
         now.timeIntervalSince(lastWrite) >= 600
     }
 
-    /// Working, but its transcript hasn't grown for 10 minutes: maybe a long command, maybe hung
-    /// (a dialog nobody sees, a tool that never returns).
-    func looksStuck(_ id: String) -> Bool {
-        isWorking(id) && (sessions.first { $0.id == id }.map { Self.quietLongEnough(lastWrite: $0.modified, now: Date()) } ?? false)
-    }
-
     /// Sessions on an old Claude version that can restart now (not mid-turn, not asking).
     var restartable: [SessionInfo] {
         sessions.filter { oldVersions[$0.id] != nil && !isWorking($0.id) && !isAsking($0.id) }
