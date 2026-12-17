@@ -8,15 +8,23 @@ struct ClaudeDeskApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var model = DeskModel()
 
-    // The icon-writing run (make-app.sh) only draws a file and exits, so it doesn't count as a second copy.
     init() {
+        // `ClaudeDesk --write-icon <file.png>` (make-app.sh) only draws the icon. Done here, before the app
+        // starts: run as a full app it registered with macOS inside whatever group of processes ran the build
+        // (a Claude session's, so Claude's daemon and every session), then exited and stayed in the Dock as
+        // "ClaudeDesk, running in background"; quitting that icon killed the daemon and the sessions.
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--write-icon"), i + 1 < args.count {
+            AppIcon.writePNG(to: args[i + 1])
+            exit(0)
+        }
         // Opened from the Dock, Finder or at login, the app gets launchd's bare PATH, and a login shell
         // doesn't add ~/.local/bin (only an interactive one does), so `claude` wasn't found and no
         // session could start. Every shell the app runs inherits this.
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
         setenv("PATH", "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:" + path, 1)
-        if !CommandLine.arguments.contains("--write-icon") { DeskState.claimOrQuit() }
+        DeskState.claimOrQuit()
     }
 
     var body: some Scene {
@@ -85,12 +93,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NSApp.setActivationPolicy(.regular)
         NSApp.applicationIconImage = AppIcon.image()
         Notify.setUp(delegate: self)
-        // `ClaudeDesk --write-icon <file.png>` saves the icon (used to build the .app's icon file).
-        let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--write-icon"), i + 1 < args.count {
-            AppIcon.writePNG(to: args[i + 1])
-            exit(0)
-        }
         NSApp.activate(ignoringOtherApps: true)
         KeepAwake.apply()
 
