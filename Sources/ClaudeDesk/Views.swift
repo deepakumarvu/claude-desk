@@ -738,7 +738,7 @@ struct Spinner: View {
                     SparkRay(index: i)
                         // The lit ray stands out in a lighter orange; the rest dim as before.
                         .stroke(behind < 1 ? Color(red: 1, green: 0.72, blue: 0.55)
-                                           : UI.accent.opacity(max(0.25, 1 - (behind - 1) * 0.3)),
+                                           : UI.accent.opacity(max(0.4, 1 - (behind - 1) * 0.25)),
                                 style: StrokeStyle(lineWidth: behind < 1 ? 2.2 : 1.8, lineCap: .round))
                 }
             }
