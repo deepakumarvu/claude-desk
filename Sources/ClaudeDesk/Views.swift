@@ -725,16 +725,18 @@ struct TabStatus: View {
 }
 
 /// An orange ring with a gap, turning: easy to spot on a dark tab.
+/// Turned by the clock, not a repeat-forever animation: that one also repeats any move of the ring
+/// (a tab growing a tag as it appears), so the ring slid left and right forever.
 struct Spinner: View {
-    @State private var turning = false
-
     var body: some View {
-        Circle().trim(from: 0.15, to: 1)
-            .stroke(UI.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            .frame(width: 11, height: 11)
-            .rotationEffect(.degrees(turning ? 360 : 0))
-            .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
-            .onAppear { turning = true }
+        TimelineView(.animation) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
+            Circle().trim(from: 0.15, to: 1)
+                .stroke(UI.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .frame(width: 11, height: 11)
+                .rotationEffect(.degrees(turn * 360))
+        }
+        .frame(width: 11, height: 11)
     }
 }
 
