@@ -40,7 +40,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - Search covers names, past names, folders and projects. Name and project matches come first, then past names, then folder-only matches. ↑/↓ pick a result, ⏎ opens it. With nothing typed, ↑/↓ walk the
     sidebar's own rows (pins, Live, open projects, Recents).
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
-  - Each tab shows the session's state: working (a turning orange spark), finished and waiting for you, or idle.
+  - Each tab shows the session's state: working (an orange spark whose rays light up in turn), finished and waiting for you, or idle.
   - Each tab shows how full its context is (`31%`), orange past 60%, red past 80%. It's Claude's own figure when
     the status line saves it to `~/.claude/context-percent/<session id>` (add to your status line script:
     `printf '%s' "$used" > ~/.claude/context-percent/"$session_id"`), else worked out from the tokens.

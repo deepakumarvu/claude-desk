@@ -725,34 +725,37 @@ struct TabStatus: View {
 }
 
 /// An orange ring with a gap, turning: easy to spot on a dark tab.
-/// A spark (rays of uneven length, like Claude's thinking mark), turning slowly and breathing a little.
-/// Turned by the clock, not a repeat-forever animation: that one also repeats any move of the mark
-/// (a tab growing a tag as it appears), so it slid left and right forever.
+/// A spark (rays of uneven length, like Claude's thinking mark) whose rays light up in turn, with a short
+/// fading trail. Driven by the clock, not a repeat-forever animation: that one also repeats any move of the
+/// mark (a tab growing a tag as it appears), so it slid left and right forever.
 struct Spinner: View {
     var body: some View {
         TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            Spark()
-                .stroke(UI.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                .frame(width: 12, height: 12)
-                .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 2.4) / 2.4 * 360))
-                .scaleEffect(0.85 + 0.15 * (0.5 + 0.5 * sin(t * 2 * .pi / 1.2)))
+            let lit = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2 * 8
+            ZStack {
+                ForEach(0..<8, id: \.self) { i in
+                    let behind = (lit - Double(i) + 8).truncatingRemainder(dividingBy: 8)   // 0…8 rays behind the lit one
+                    SparkRay(index: i)
+                        .stroke(UI.accent.opacity(behind < 1 ? 1 : max(0.25, 1 - (behind - 1) * 0.3)),
+                                style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                }
+            }
+            .frame(width: 12, height: 12)
         }
         .frame(width: 12, height: 12)
     }
 }
 
-/// Eight rays from the centre, long and short in turn.
-struct Spark: Shape {
+/// One ray of the spark: eight from the centre, long and short in turn.
+struct SparkRay: Shape {
+    let index: Int
     func path(in rect: CGRect) -> Path {
         let center = CGPoint(x: rect.midX, y: rect.midY), radius = min(rect.width, rect.height) / 2
+        let angle = Double(index) * .pi / 4 - .pi / 2   // the first ray points up
+        let length = radius * (index.isMultiple(of: 2) ? 1 : 0.62)
         var path = Path()
-        for i in 0..<8 {
-            let angle = Double(i) * .pi / 4
-            let length = radius * (i.isMultiple(of: 2) ? 1 : 0.62)
-            path.move(to: CGPoint(x: center.x + cos(angle) * radius * 0.18, y: center.y + sin(angle) * radius * 0.18))
-            path.addLine(to: CGPoint(x: center.x + cos(angle) * length, y: center.y + sin(angle) * length))
-        }
+        path.move(to: CGPoint(x: center.x + cos(angle) * radius * 0.18, y: center.y + sin(angle) * radius * 0.18))
+        path.addLine(to: CGPoint(x: center.x + cos(angle) * length, y: center.y + sin(angle) * length))
         return path
     }
 }
