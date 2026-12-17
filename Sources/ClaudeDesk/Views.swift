@@ -736,8 +736,8 @@ struct Spinner: View {
                 ForEach(0..<8, id: \.self) { i in
                     let behind = (lit - Double(i) + 8).truncatingRemainder(dividingBy: 8)   // 0…8 rays behind the lit one
                     SparkRay(index: i)
-                        .stroke(UI.accent.opacity(behind < 1 ? 1 : max(0.25, 1 - (behind - 1) * 0.3)),
-                                style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                        .stroke(UI.accent.opacity(behind < 1 ? 1 : max(0.55, 1 - (behind - 1) * 0.15)),
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 }
             }
             .frame(width: 12, height: 12)
