@@ -448,9 +448,11 @@ final class DeskModel: ObservableObject {
         memory = running.compactMapValues { $0.kind == "background" ? $0.pid.map(Claude.memory(of:)) : nil }
         // Claude was updated while the app runs: say so once, with a button to restart the idle ones.
         if let installed, let before = lastInstalled, before != installed, !oldVersions.isEmpty {
-            Notify.updated(version: URL(fileURLWithPath: installed).lastPathComponent, oldCount: oldVersions.count)
+            Notify.updated(version: Claude.version(of: installed) ?? URL(fileURLWithPath: installed).lastPathComponent,
+                           oldCount: oldVersions.count)
         }
         if installed != nil { lastInstalled = installed }
+        restartQuietOnNewVersion()
         waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
     }
 
@@ -951,7 +953,7 @@ final class DeskModel: ObservableObject {
     /// Stop a session still on an old Claude version and resume it on the installed one, in the same
     /// tab position. The conversation is kept; only the process is new.
     /// `then` runs once it is back, to chain several restarts one after another.
-    func restartOnNewVersion(_ session: SessionInfo, then next: (() -> Void)? = nil) {
+    func restartOnNewVersion(_ session: SessionInfo, select: Bool = true, then next: (() -> Void)? = nil) {
         guard let short = running[session.id]?.id else { next?(); return }
         let pid = running[session.id]?.pid
         let index = tabs.firstIndex { $0.sessionId == session.id }
@@ -972,9 +974,37 @@ final class DeskModel: ObservableObject {
             }
             await MainActor.run {
                 self.startAndAttach(resuming: session.id, title: self.title(session), cwd: session.cwd, at: index,
-                                    then: { _ in DispatchQueue.main.async { next?() } })
+                                    select: select, then: { _ in DispatchQueue.main.async { next?() } })
             }
         }
+    }
+
+    /// Setting on (default): a session on an old Claude version restarts on the new one by itself once it
+    /// has been quiet for 10 minutes (no message), one at a time, without taking the selected tab.
+    private var autoRestarting = false
+    private func restartQuietOnNewVersion() {
+        guard Pref.restartOnNewClaude, !autoRestarting else { return }
+        var queue = restartable.filter { Self.quietLongEnough(lastWrite: $0.modified, now: Date()) }
+        guard !queue.isEmpty else { return }
+        autoRestarting = true
+        func next() {
+            guard !queue.isEmpty else { autoRestarting = false; return }
+            let session = queue.removeFirst()
+            // Still quiet and still old? Things can change while the ones before it restart.
+            guard restartable.contains(where: { $0.id == session.id }) else { return next() }
+            restartOnNewVersion(session, select: false, then: next)
+        }
+        next()
+    }
+
+    nonisolated static func quietLongEnough(lastWrite: Date, now: Date) -> Bool {
+        now.timeIntervalSince(lastWrite) >= 600
+    }
+
+    /// Working, but its transcript hasn't grown for 10 minutes: maybe a long command, maybe hung
+    /// (a dialog nobody sees, a tool that never returns).
+    func looksStuck(_ id: String) -> Bool {
+        isWorking(id) && (sessions.first { $0.id == id }.map { Self.quietLongEnough(lastWrite: $0.modified, now: Date()) } ?? false)
     }
 
     /// Sessions on an old Claude version that can restart now (not mid-turn, not asking).
@@ -1010,6 +1040,27 @@ final class DeskModel: ObservableObject {
                     self.addTab(sessionId: id, shortId: short, title: title, cwd: tab.cwd, at: index)
                 } else {
                     self.startAndAttach(resuming: id, title: title, cwd: tab.cwd, at: index)
+                }
+            }
+        }
+    }
+
+    /// A tab's connection ended but the session may be back on its own (`claude respawn`, the daemon restarting
+    /// it): look for it for 10 seconds and attach a fresh tab in the same place, so no Resume is needed.
+    private func reattachIfRunning(_ tab: SessionTab, tries: Int = 5) {
+        let id = tab.sessionId
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            Task.detached {
+                let live = Self.liveBackgroundId(of: id, in: Claude.running())
+                await MainActor.run {
+                    guard tab.ended, let index = self.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+                    guard let short = live else {
+                        if tries > 1 { self.reattachIfRunning(tab, tries: tries - 1) }
+                        return
+                    }
+                    let wasSelected = self.selectedTabId == tab.id
+                    self.tabs.remove(at: index)
+                    self.addTab(sessionId: id, shortId: short, title: tab.title, cwd: tab.cwd, at: index, select: wasSelected)
                 }
             }
         }
@@ -1072,7 +1123,7 @@ final class DeskModel: ObservableObject {
     }
 
     private func startAndAttach(resuming sessionId: String?, fork: Bool = false, prompt: String? = nil, title: String, cwd: String,
-                                at index: Int? = nil, then: ((String) -> Void)? = nil) {
+                                at index: Int? = nil, select: Bool = true, then: ((String) -> Void)? = nil) {
         message = fork ? "Forking…" : "Starting…"
         Task.detached {
             let short = Claude.startBackground(resuming: sessionId, fork: fork, prompt: prompt, in: cwd)
@@ -1085,12 +1136,13 @@ final class DeskModel: ObservableObject {
                     return
                 }
                 then?(id)
-                self.addTab(sessionId: id, shortId: short, title: title, cwd: cwd, at: index)
+                self.addTab(sessionId: id, shortId: short, title: title, cwd: cwd, at: index, select: select)
             }
         }
     }
 
-    private func addTab(sessionId: String, shortId: String, title: String, cwd: String, at index: Int? = nil) {
+    private func addTab(sessionId: String, shortId: String, title: String, cwd: String, at index: Int? = nil,
+                        select selectIt: Bool = true) {
         let tab = SessionTab(sessionId: sessionId, shortId: shortId, title: title, cwd: cwd)
         tab.onExit = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -1098,6 +1150,7 @@ final class DeskModel: ObservableObject {
             if !tab.closedHere {
                 tab.ended = true
                 tab.shell?.terminate()
+                self.reattachIfRunning(tab)
                 // The log line lands as the process exits: read it a moment later.
                 let short = tab.shortId
                 DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
@@ -1110,6 +1163,7 @@ final class DeskModel: ObservableObject {
             self.removeTab(tab)
         }
         tabs.insert(tab, at: min(index ?? tabs.count, tabs.count))
+        guard selectIt else { return }
         select(tab)
         if let pending = pendingBeside, pending.sessionId == sessionId {
             pendingBeside = nil

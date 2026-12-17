@@ -489,3 +489,11 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskModel.liveBackgroundId(of: "s1", in: []) == nil)
     }
 }
+
+@Suite struct QuietTests {
+    @Test(arguments: [(599.0, false), (600.0, true), (3600.0, true), (0.0, false)])
+    func tenMinutesWithoutAMessage(_ seconds: Double, _ quiet: Bool) {
+        let now = Date()
+        #expect(DeskModel.quietLongEnough(lastWrite: now.addingTimeInterval(-seconds), now: now) == quiet)
+    }
+}

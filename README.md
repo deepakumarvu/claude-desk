@@ -45,6 +45,9 @@ projects, fork trees, and sessions that keep running when you close the tab or t
     the status line saves it to `~/.claude/context-percent/<session id>` (add to your status line script:
     `printf '%s' "$used" > ~/.claude/context-percent/"$session_id"`), else worked out from the tokens.
   - A grey folder tag (`devops`) shows when the session works outside the folder its tab started in.
+  - An orange `stuck?` tag shows when a session is working but its history hasn't grown for 10 minutes.
+  - A tab whose session comes back by itself (`claude respawn`, the daemon restarting it) reconnects within
+    10 seconds, without a Resume button.
   - An orange `worktree` tag means the session is working inside a worktree (`<repo>/.claude/worktrees/…`), where it
     can't reach other repos; hover for the worktree's name. Ask it to run ExitWorktree.
   - Drag a tab sideways to reorder; the order is kept across launches.
@@ -87,6 +90,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
 - **Old Claude version:** after a Claude Code update, sessions started before it keep running the old version
   (an ↑ mark on the row). ⋯ → **Restart on new version** stops and resumes one in place, conversation kept.
   When Claude updates while the app runs, one notification says how many are left behind, with **Restart idle ones**.
+  A session with no message for 10 minutes moves to the new version by itself, one at a time, and the tab you're on
+  stays selected (Settings → "Move quiet sessions to a new Claude version by themselves").
 - **Asking for permission:** a session stopped on a permission prompt shows a raised hand on its tab and **Allow?** in
   the sidebar, and its notification says "Asking for your permission".
 - **Fork, rename, pin, move to project, copy a resume command, stop, delete** from the right-click menu, or the **⋯** that shows when you

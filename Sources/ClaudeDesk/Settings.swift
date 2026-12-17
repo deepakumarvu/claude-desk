@@ -10,6 +10,8 @@ enum Pref {
     static let notifyAsk = "notifyWhenAsking"     // Bool, default on: a session stopped on a permission prompt
     static let askSound = "askingSound"           // as `sound`, for those
     static let keepAwake = "keepMacAwake"         // Bool, default on: no idle sleep while the app is open
+    static let restartOnNew = "restartOnNewClaude" // Bool, default on: quiet sessions move to a new Claude by themselves
+    static var restartOnNewClaude: Bool { UserDefaults.standard.object(forKey: restartOnNew) as? Bool ?? true }
 
     /// The Mac alert sounds; make-app.sh copies them into the app, where notifications can use them.
     static let sounds = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop",
@@ -49,6 +51,7 @@ struct SettingsView: View {
     @AppStorage(Pref.notifyAsk) private var notifyAsk = true
     @AppStorage(Pref.askSound) private var askSound = "default"
     @AppStorage(Pref.keepAwake) private var keepAwake = true
+    @AppStorage(Pref.restartOnNew) private var restartOnNew = true
     /// Kept by macOS (System Settings ▸ General ▸ Login Items), not by the app.
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -80,6 +83,8 @@ struct SettingsView: View {
             Toggle("Keep the Mac awake while the app is open", isOn: $keepAwake)
                 .onChange(of: keepAwake) { KeepAwake.apply() }
                 .help("No idle sleep, so sessions keep running while you're away. The screen still sleeps; closing the lid still sleeps the Mac.")
+            Toggle("Move quiet sessions to a new Claude version by themselves", isOn: $restartOnNew)
+                .help("After a Claude Code update, a session still on the old version restarts on the new one once it has had no message for 10 minutes. Its conversation is kept; the tab you're on stays selected.")
             Toggle("Open at login", isOn: $openAtLogin)
                 .disabled(!Notify.available)   // only the installed app, not a bare build
                 .onChange(of: openAtLogin) {
