@@ -299,6 +299,10 @@ final class DeskModel: ObservableObject {
             let replies = Dictionary(sessions.filter { automated.contains($0.id) }.compactMap { s in
                 Claude.lastReply(s.file).map { (s.id, $0) }
             }, uniquingKeysWith: { a, _ in a })
+            // Background runs that stopped without a single tool call: they did nothing.
+            let live = Set(running.compactMap(\.sessionId))
+            let idle = Set(sessions.filter { automated.contains($0.id) && !live.contains($0.id) }
+                .filter { !Claude.madeToolCalls($0.file) }.map(\.id))
             let details = detailsFile.map(Claude.details(of:))
             // Every open tab's transcript (read once, then only what was added).
             var percents: [String: Int] = [:], trees: [String: String] = [:], moved: [String: String] = [:]
@@ -331,6 +335,7 @@ final class DeskModel: ObservableObject {
                 self.refreshing = false
                 if self.automatedIds != automated { self.automatedIds = automated }
                 if self.lastReplies != replies { self.lastReplies = replies }
+                if self.idleRuns != idle { self.idleRuns = idle }
                 if self.contextPercent != tabPercents { self.contextPercent = tabPercents }
                 if self.worktrees != tabTrees { self.worktrees = tabTrees }
                 if self.movedTo != tabMoved { self.movedTo = tabMoved }
@@ -643,6 +648,26 @@ final class DeskModel: ObservableObject {
         return looseSessions.filter { $0.modified < cutoff }
     }
 
+    /// Background list: deletes the runs that did nothing, after asking.
+    func clearIdleRuns() {
+        let doomed = automatedSessions.filter { idleRuns.contains($0.id) }
+        guard !doomed.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete \(doomed.count) background session\(doomed.count == 1 ? "" : "s") that did nothing?"
+        alert.informativeText = "They stopped without running a single tool (test messages and the like):\n"
+            + doomed.prefix(10).map { "• " + title($0) }.joined(separator: "\n")
+            + (doomed.count > 10 ? "\n…and \(doomed.count - 10) more" : "")
+            + "\n\nTheir conversations are deleted and can't be resumed."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let ids = Set(doomed.map(\.id))
+        remove(doomed)
+        idleRuns.subtract(ids)
+        Task.detached { Claude.dropFromAutomatedList(ids) }
+    }
+
     func archiveStale() {
         let stale = staleRecents
         let alert = NSAlert()
@@ -710,6 +735,8 @@ final class DeskModel: ObservableObject {
     /// until you open one: then it is an ordinary session (Live, notifications) while its tab is open.
     @Published var automatedIds: Set<String> = []
     @Published var lastReplies: [String: String] = [:]
+    /// Background sessions that stopped without doing anything (no tool call): offered for deleting.
+    @Published var idleRuns: Set<String> = []
 
     /// "running" or "stopped 14:45", then Claude's last reply.
     func backgroundNote(_ session: SessionInfo) -> String {

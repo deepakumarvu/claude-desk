@@ -40,7 +40,7 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   - Search covers names, past names, folders and projects. Name and project matches come first, then past names, then folder-only matches. ↑/↓ pick a result, ⏎ opens it. With nothing typed, ↑/↓ walk the
     sidebar's own rows (pins, Live, open projects, Recents).
 - **Tabs:** real terminals running Claude Code, so hooks, status line, skills and `!` commands all work.
-  - Each tab shows the session's state: working, finished and waiting for you, or idle.
+  - Each tab shows the session's state: working (a turning orange spark), finished and waiting for you, or idle.
   - Each tab shows how full its context is (`31%`), orange past 60%, red past 80%. It's Claude's own figure when
     the status line saves it to `~/.claude/context-percent/<session id>` (add to your status line script:
     `printf '%s' "$used" > ~/.claude/context-percent/"$session_id"`), else worked out from the tokens.
@@ -70,6 +70,8 @@ projects, fork trees, and sessions that keep running when you close the tab or t
   ordinary session while its tab is open.
   One with no open tab that has been idle with no new message for an hour is stopped (its conversation stays;
   opening it resumes it). Each row shows "running" or when it stopped, and the first line of Claude's last reply.
+  Runs that stopped without a single tool call (test messages and the like) get **Delete N that did nothing**
+  at the top of the list (asks first, lists them).
 - **Sidebar footer:** **Background N · Archived N**, pinned at the bottom; each shows its list in place of the
   sidebar (← to go back). Archived also holds **Archive older than 30 days (N)**.
 - **Session links:** `claudedesk://open/<session id>` (full id) brings the app forward and opens that session:

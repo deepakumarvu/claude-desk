@@ -241,6 +241,20 @@ enum Claude {
     static let automatedList = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude/claude-desk-background.txt")
 
+    /// Whether a transcript has any tool call. A background run without one did no work (a test message
+    /// answered "ok"); a real review makes dozens.
+    static func madeToolCalls(_ file: URL) -> Bool {
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return true }   // unknown: keep it
+        return data.range(of: Data(#""type":"tool_use""#.utf8)) != nil
+    }
+
+    /// Drops ids from the background list file.
+    static func dropFromAutomatedList(_ ids: Set<String>) {
+        let text = (try? String(contentsOf: automatedList, encoding: .utf8)) ?? ""
+        let kept = text.split(whereSeparator: \.isNewline).filter { !ids.contains($0.trimmingCharacters(in: .whitespaces).lowercased()) }
+        try? (kept.joined(separator: "\n") + (kept.isEmpty ? "" : "\n")).write(to: automatedList, atomically: true, encoding: .utf8)
+    }
+
     /// Session ids, one per line, that start scripts wrote to the background list.
     static func automatedIds() -> Set<String> {
         let text = (try? String(contentsOf: automatedList, encoding: .utf8)) ?? ""

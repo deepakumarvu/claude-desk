@@ -497,3 +497,23 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskModel.quietLongEnough(lastWrite: now.addingTimeInterval(-seconds), now: now) == quiet)
     }
 }
+
+@Suite struct IdleRunTests {
+    private func transcript(_ lines: [String]) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jsonl")
+        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+    @Test func aRunThatOnlyRepliedDidNothing() throws {
+        let file = try transcript([#"{"type":"user","message":{"role":"user","content":"Reply test3 ok"}}"#,
+                                   #"{"type":"assistant","message":{"content":[{"type":"text","text":"test3 ok"}]}}"#])
+        #expect(!Claude.madeToolCalls(file))
+    }
+    @Test func aRunWithAToolCallDidWork() throws {
+        let file = try transcript([#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}"#])
+        #expect(Claude.madeToolCalls(file))
+    }
+    @Test func anUnreadableFileIsKept() {
+        #expect(Claude.madeToolCalls(URL(fileURLWithPath: "/no/such/file.jsonl")))
+    }
+}

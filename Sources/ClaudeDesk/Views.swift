@@ -725,18 +725,35 @@ struct TabStatus: View {
 }
 
 /// An orange ring with a gap, turning: easy to spot on a dark tab.
-/// Turned by the clock, not a repeat-forever animation: that one also repeats any move of the ring
-/// (a tab growing a tag as it appears), so the ring slid left and right forever.
+/// A spark (rays of uneven length, like Claude's thinking mark), turning slowly and breathing a little.
+/// Turned by the clock, not a repeat-forever animation: that one also repeats any move of the mark
+/// (a tab growing a tag as it appears), so it slid left and right forever.
 struct Spinner: View {
     var body: some View {
         TimelineView(.animation) { context in
-            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
-            Circle().trim(from: 0.15, to: 1)
-                .stroke(UI.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: 11, height: 11)
-                .rotationEffect(.degrees(turn * 360))
+            let t = context.date.timeIntervalSinceReferenceDate
+            Spark()
+                .stroke(UI.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                .frame(width: 12, height: 12)
+                .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 2.4) / 2.4 * 360))
+                .scaleEffect(0.85 + 0.15 * (0.5 + 0.5 * sin(t * 2 * .pi / 1.2)))
         }
-        .frame(width: 11, height: 11)
+        .frame(width: 12, height: 12)
+    }
+}
+
+/// Eight rays from the centre, long and short in turn.
+struct Spark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY), radius = min(rect.width, rect.height) / 2
+        var path = Path()
+        for i in 0..<8 {
+            let angle = Double(i) * .pi / 4
+            let length = radius * (i.isMultiple(of: 2) ? 1 : 0.62)
+            path.move(to: CGPoint(x: center.x + cos(angle) * radius * 0.18, y: center.y + sin(angle) * radius * 0.18))
+            path.addLine(to: CGPoint(x: center.x + cos(angle) * length, y: center.y + sin(angle) * length))
+        }
+        return path
     }
 }
 
@@ -1181,6 +1198,15 @@ struct SideListView: View {
             Text(list == .background ? "Started by scripts. They don't notify; open one to see it under Live."
                                      : "Hidden from Recents. Opening one brings it back.")
                 .font(.system(size: 11)).foregroundStyle(UI.dim).padding(.horizontal, 8).padding(.bottom, 4)
+            let idle = sessions.filter { model.idleRuns.contains($0.id) }.count
+            if list == .background && idle > 0 {
+                Button { model.clearIdleRuns() } label: {
+                    Label("Delete \(idle) that did nothing", systemImage: "trash")
+                        .foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(RowButton())
+                .help("Stopped without running a single tool: test messages and the like. Asks first.")
+            }
             if list == .archived && stale > 0 {
                 Button { model.archiveStale() } label: {
                     Label("Archive older than 30 days (\(stale))", systemImage: "archivebox")
