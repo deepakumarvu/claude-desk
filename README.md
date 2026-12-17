@@ -159,6 +159,13 @@ with a lasting certificate it asks once instead of after every build.
 - **New sessions start in:** the default folder (a project's own folder wins).
 - **Open at login:** starts Claude Desk when you log in (listed under System Settings ▸ General ▸ Login Items).
 
+## Quitting
+
+Quit normally (⌘Q or close the window); sessions keep running in Claude's daemon. Don't force quit: when the
+daemon was started by one of the app's `claude` commands, macOS counts it as part of Claude Desk, so a force quit
+kills the daemon and every session. For the same reason the Dock may keep a "running in background" dot after
+a normal quit; it's harmless.
+
 ## Where it keeps things
 
 - **Sessions:** read from Claude Code's own files in `~/.claude/projects/`, and from `claude agents --json`.
