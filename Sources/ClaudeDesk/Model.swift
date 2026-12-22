@@ -216,7 +216,20 @@ final class DeskModel: ObservableObject {
         guard !workspace.openTabs.isEmpty else { restoring = false; focusAtLaunch(); return }
         Task.detached {
             let all = Claude.allSessions()
-            let running = Claude.running()
+            let first = Claude.running()
+            var waited = false
+            // Sessions about to be resumed (after a restart of the Mac) need the local MCP servers up first.
+            if !Set(first.compactMap(\.sessionId)).isSuperset(of: workspace.openTabs) {
+                let config = (try? Data(contentsOf: Claude.home.appendingPathComponent(".claude.json"))) ?? Data()
+                let ports = LocalServers.ports(config: config)
+                if !ports.allSatisfy(LocalServers.isUp) {
+                    await MainActor.run { self.message = "Waiting for your MCP servers…" }
+                    await LocalServers.waitUntilUp(ports, limit: 60)
+                    await MainActor.run { self.message = nil }
+                    waited = true
+                }
+            }
+            let running = waited ? Claude.running() : first
             await MainActor.run {
                 self.setRunning(running)
                 for id in workspace.openTabs {

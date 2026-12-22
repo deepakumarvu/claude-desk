@@ -54,6 +54,9 @@ projects, fork trees, and sessions that keep running when you close the tab or t
     why when Claude's log tells: stopped to free memory, stopped after a long idle, or stopped with `claude stop`.
 - **Your turn:** when a background session finishes, its sidebar row is marked, the Dock icon shows a count, and a
   notification can be sent. ⌘J goes to the next session waiting for you.
+- **After a restart of the Mac:** last time's tabs come back and their sessions resume. If MCP servers in
+  `~/.claude.json` run on this Mac over HTTP, resuming waits until they answer (up to 60 seconds), so sessions
+  don't start with every server down.
 - **Copies:** resuming a session that is still running makes Claude continue it in a copy with a new id.
   Resume on a tab whose session is still running (for example after `claude respawn`) attaches to it instead.
   The copy gets a ⧉ mark; hover it for the original's name. Its ⋯ menu has **Delete the original…** (asks first).

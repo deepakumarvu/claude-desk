@@ -524,3 +524,45 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(DeskModel.opensTerminal(shellOn: shellOn, panelOpen: panelOpen) == opens)
     }
 }
+
+@Suite struct LocalServersTests {
+    @Test func onlyServersOnThisMacAreWaitedFor() {
+        let config = Data(#"{"mcpServers":{"a":{"type":"http","url":"http://127.0.0.1:8770/a/mcp"},"b":{"type":"http","url":"http://localhost:9000/mcp"},"c":{"type":"http","url":"https://mcp.example.com/mcp"},"d":{"command":"npx"}}}"#.utf8)
+        #expect(LocalServers.ports(config: config) == [8770, 9000])
+        #expect(LocalServers.ports(config: Data("not json".utf8)) == [])
+    }
+
+    /// A socket on `port` (0: any free one) of this Mac, and the port it got.
+    private func bound(_ port: UInt16) -> (fd: Int32, port: UInt16) {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = bind(fd, $0, size); _ = getsockname(fd, $0, &size) }
+        }
+        return (fd, UInt16(bigEndian: address.sin_port))
+    }
+
+    /// A server that starts late is waited for; one that never starts gives up at the limit.
+    @Test func waitsForALateServerAndGivesUpOnADeadOne() async {
+        let free = bound(0)
+        close(free.fd)   // nothing on that port now, like a server that hasn't started
+        let start = Date()
+        await LocalServers.waitUntilUp([free.port], limit: 0.6)
+        #expect(!LocalServers.isUp(free.port) && Date().timeIntervalSince(start) >= 0.6)
+        let late = Task.detached { () -> Int32 in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            let server = bound(free.port)
+            listen(server.fd, 8)
+            return server.fd
+        }
+        await LocalServers.waitUntilUp([free.port], limit: 10)
+        #expect(LocalServers.isUp(free.port) && Date().timeIntervalSince(start) < 5)
+        close(await late.value)
+    }
+}
