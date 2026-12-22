@@ -42,6 +42,8 @@ struct ClaudeDeskApp: App {
                     .keyboardShortcut("d", modifiers: .command)
                 Button("Go to Session…") { model.quickOpen = true }
                     .keyboardShortcut("p", modifiers: .command)
+                Button("Terminal Panel") { model.toggleTerminalPanel() }
+                    .keyboardShortcut("t", modifiers: .command)
                 Button("Next Waiting Session") { model.goToNextWaiting() }
                     .keyboardShortcut("j", modifiers: .command)
             }

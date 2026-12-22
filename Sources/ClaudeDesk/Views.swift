@@ -669,7 +669,7 @@ struct ShellToggle: View {
     @ObservedObject var tab: SessionTab
     var body: some View {
         Button {
-            model.toggleTerminalPanel(tab)
+            model.toggleTerminalPanel()
         } label: {
             Image(systemName: "terminal").font(.system(size: 13))
                 .foregroundStyle(tab.showShell && model.showRightColumn ? UI.accent : UI.dim)
@@ -677,7 +677,6 @@ struct ShellToggle: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .keyboardShortcut("t", modifiers: .command)
         .help("Open or close the terminal panel (⌘T); the terminal keeps running")
     }
 }
