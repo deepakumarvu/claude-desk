@@ -461,6 +461,17 @@ final class DeskModel: ObservableObject {
         waiting = waiting.filter { running[$0] != nil }   // stopped sessions don't wait
     }
 
+    /// ⌘T: opens the right panel with the tab's terminal; with the terminal on screen, closes the panel.
+    /// The terminal keeps running either way.
+    func toggleTerminalPanel(_ tab: SessionTab) {
+        let open = Self.opensTerminal(shellOn: tab.showShell, panelOpen: showRightColumn)
+        if tab.showShell != open { tab.toggleShell() }
+        showRightColumn = open
+    }
+
+    /// A terminal that is on but behind a closed panel isn't on screen, so ⌘T opens it.
+    nonisolated static func opensTerminal(shellOn: Bool, panelOpen: Bool) -> Bool { !(shellOn && panelOpen) }
+
     /// ⌘J: the next session waiting for you (open tabs in tab order first). Opening it clears its mark,
     /// so pressing again goes on to the one after.
     func goToNextWaiting() {

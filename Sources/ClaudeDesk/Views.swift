@@ -264,7 +264,7 @@ struct ShellAndDetails: View {
                     Text((tab.cwd as NSString).lastPathComponent).foregroundStyle(UI.dim).lineLimit(1)
                     Spacer()
                     Button { tab.toggleShell() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
-                        .buttonStyle(.plain).foregroundStyle(UI.dim).help("Hide the terminal (⌘\\); it keeps running")
+                        .buttonStyle(.plain).foregroundStyle(UI.dim).help("Hide the terminal, keep the panel; it keeps running")
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 36)
@@ -669,17 +669,16 @@ struct ShellToggle: View {
     @ObservedObject var tab: SessionTab
     var body: some View {
         Button {
-            tab.toggleShell()
-            if tab.showShell { model.showRightColumn = true }
+            model.toggleTerminalPanel(tab)
         } label: {
             Image(systemName: "terminal").font(.system(size: 13))
-                .foregroundStyle(tab.showShell ? UI.accent : UI.dim)
+                .foregroundStyle(tab.showShell && model.showRightColumn ? UI.accent : UI.dim)
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .keyboardShortcut("\\", modifiers: .command)
-        .help("Terminal on the side (⌘\\)")
+        .keyboardShortcut("t", modifiers: .command)
+        .help("Open or close the terminal panel (⌘T); the terminal keeps running")
     }
 }
 

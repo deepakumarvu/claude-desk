@@ -517,3 +517,10 @@ private func info(_ file: URL) -> SessionInfo {
         #expect(Claude.madeToolCalls(URL(fileURLWithPath: "/no/such/file.jsonl")))
     }
 }
+
+@Suite struct TerminalPanelTests {
+    @Test(arguments: [(false, false, true), (false, true, true), (true, false, true), (true, true, false)])
+    func closesOnlyWhenTheTerminalIsOnScreen(_ shellOn: Bool, _ panelOpen: Bool, _ opens: Bool) {
+        #expect(DeskModel.opensTerminal(shellOn: shellOn, panelOpen: panelOpen) == opens)
+    }
+}

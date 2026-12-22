@@ -145,7 +145,7 @@ with a lasting certificate it asks once instead of after every build.
 | ⌘K | Search the sidebar |
 | ⌘1 … ⌘9 | Go to tab 1–9 |
 | ⌃Tab / ⌃⇧Tab | Next / previous tab |
-| ⌘\\ | Show or hide the side terminal |
+| ⌘T | Open the right panel with a terminal, or close the panel (the terminal keeps running) |
 | ⌘B | Show or hide the sessions list |
 | ⌥⌘B | Show or hide the right panel |
 | ⌘, | Settings |
